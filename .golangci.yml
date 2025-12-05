@@ -1,0 +1,12 @@
+version: "2"
+formatters:
+  enable:
+    - gofmt
+linters:
+  default: standard
+output:
+  formats:
+    tab:
+      path: stdout
+run:
+  timeout: 5m
