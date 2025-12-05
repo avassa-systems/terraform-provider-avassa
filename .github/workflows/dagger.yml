@@ -15,7 +15,7 @@ jobs:
         with:
           version: "latest"
           verb: call
-          args: test --source=.
+          args: test
   build:
     name: build
     runs-on: ubuntu-latest
@@ -28,4 +28,4 @@ jobs:
         with:
           version: "latest"
           verb: call
-          args: build --source=.
+          args: build
