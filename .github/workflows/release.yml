@@ -19,7 +19,7 @@ jobs:
         with:
           version: "latest"
           verb: call
-          args: release --version ${{ github.ref_name }} --commit ${{ github.sha }} export --path ./dist
+          args: release --version ${{ github.ref_name }} export --path ./dist
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
