@@ -25,6 +25,10 @@ provider "avassa" {
   auth_token = var.avassa_auth_token
 }
 ```
+or set `AVASSA_API_URL=<url>` _and_ `AVASSA_AUTH_TOKEN=<token>` with
+```terraform
+provider "avassa" {}
+```
 
 ### Profile-based Configuration
 
@@ -35,23 +39,12 @@ provider "avassa" {
   profile = "my-profile"
 }
 ```
+or set `AVASSA_PROFILE=<profile>` with
+```terraform
+provider "avassa" {}
+```
 
-## Resources
-
-- `avassa_assigned_site`
-- `avassa_system_settings`
-- `avassa_system_site`
-- `avassa_system_site_profile`
-- `avassa_tenant`
-- `avassa_userpass`
-
-## Data Sources
-
-- `avassa_system_settings`
-- `avassa_system_site`
-- `avassa_tenant`
-
-## Development
+## Development with go environment
 
 Run unit tests:
 
@@ -71,3 +64,26 @@ Generate documentation:
 make generate
 ```
 
+Build:
+```shell
+make build
+```
+
+## CI using dagger.io
+
+Run unit tests:
+```shell
+dagger call test
+```
+
+Generate documentation:
+
+```shell
+dagger call generate directory --path=/src/docs export --path=./dist
+```
+
+Build:
+```shell
+dagger call build export --path=./bin/terraform-provider-avassa
+
+```

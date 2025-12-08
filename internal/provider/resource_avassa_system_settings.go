@@ -270,7 +270,7 @@ func (r *avassaSystemSettingsResource) Read(ctx context.Context, req resource.Re
 
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 
-	updated, diags := buildStateFromSystemSettings(ctx, state, result.Settings)
+	updated, diags := buildStateFromSystemSettings(state, result.Settings)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -404,7 +404,7 @@ func buildSystemSettingsModel(ctx context.Context, model *systemSettingsModel) (
 	return settings, diags
 }
 
-func buildStateFromSystemSettings(ctx context.Context, state systemSettingsModel, settings *sdk.SystemSettings) (systemSettingsModel, diag.Diagnostics) {
+func buildStateFromSystemSettings(state systemSettingsModel, settings *sdk.SystemSettings) (systemSettingsModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	state.ResourceProfile = types.StringPointerValue(settings.ResourceProfile)

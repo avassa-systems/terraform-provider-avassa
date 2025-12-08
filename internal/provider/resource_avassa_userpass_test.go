@@ -27,7 +27,7 @@ func TestAccAvassaUserPass_basic(t *testing.T) {
 		CheckDestroy:             testAccCheckAvassaUserPassDestroy(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccAvassaUserPassConfig(name, fullname, password),
+				Config: testAccAvassaUserPassConfig(name, fullname, password, 1),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(testAccUserPassResourceName, "name", name),
 					resource.TestCheckResourceAttr(testAccUserPassResourceName, "fullname", fullname),
@@ -44,6 +44,7 @@ func TestAccAvassaUserPass_update(t *testing.T) {
 	initialFullname := "Test User Initial"
 	updatedFullname := "Test User Updated"
 	password := "SecretPassword123!"
+	updatedPassword := "SecretPassword1234!"
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { avassaacctest.PreCheck(t) },
@@ -51,10 +52,10 @@ func TestAccAvassaUserPass_update(t *testing.T) {
 		CheckDestroy:             testAccCheckAvassaUserPassDestroy(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccAvassaUserPassConfig(name, initialFullname, password),
+				Config: testAccAvassaUserPassConfig(name, initialFullname, password, 1),
 			},
 			{
-				Config: testAccAvassaUserPassConfig(name, updatedFullname, password),
+				Config: testAccAvassaUserPassConfig(name, updatedFullname, updatedPassword, 2),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(testAccUserPassResourceName, "fullname", updatedFullname),
 				),
@@ -74,7 +75,7 @@ func TestAccAvassaUserPass_import(t *testing.T) {
 		CheckDestroy:             testAccCheckAvassaUserPassDestroy(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccAvassaUserPassConfig(name, fullname, password),
+				Config: testAccAvassaUserPassConfig(name, fullname, password, 1),
 			},
 			{
 				ResourceName:                         testAccUserPassResourceName,
@@ -112,7 +113,7 @@ func testAccCheckAvassaUserPassDestroy(t *testing.T) resource.TestCheckFunc {
 	}
 }
 
-func testAccAvassaUserPassConfig(name, fullname, password string) string {
+func testAccAvassaUserPassConfig(name, fullname, password string, version int) string {
 	providerConfig := avassaacctest.ProviderConfig()
 
 	return fmt.Sprintf(`
@@ -122,13 +123,13 @@ resource "avassa_userpass" "test" {
   name                = %q
   fullname            = %q
   password_wo         = %q
-  password_wo_version = 1
+  password_wo_version = %d
   password_min_length = 12
 	distribute = {
 		to = "inherit"
 	}
 }
-`, providerConfig, name, fullname, password)
+`, providerConfig, name, fullname, password, version)
 }
 
 func TestAccAvassaUserPass_distribute(t *testing.T) {

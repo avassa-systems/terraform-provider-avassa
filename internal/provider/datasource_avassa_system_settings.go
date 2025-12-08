@@ -146,7 +146,7 @@ func (d *avassaSystemSettingsDataSource) Read(ctx context.Context, req datasourc
 		return
 	}
 
-	updated, stateDiags := buildStateFromSystemSettings(ctx, data, result.Settings)
+	updated, stateDiags := buildStateFromSystemSettings(data, result.Settings)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
