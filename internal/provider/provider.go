@@ -47,7 +47,7 @@ func (p *AvassaProvider) Schema(ctx context.Context, req provider.SchemaRequest,
 		MarkdownDescription: "Provider for managing Avassa resources.",
 		Attributes: map[string]schema.Attribute{
 			"api_url": schema.StringAttribute{
-				MarkdownDescription: "Base URL for the Avassa API (for example, https://api.example.avassa.net). Cannot be used with profile.",
+				MarkdownDescription: "Base URL for the Avassa API (for example, https://api.<avassa-environment-url>). Cannot be used with profile.",
 				Optional:            true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
@@ -159,7 +159,6 @@ func (p *AvassaProvider) Configure(ctx context.Context, req provider.ConfigureRe
 		return
 	}
 
-	// Normalize API URL
 	apiURL = strings.TrimRight(apiURL, "/")
 	parsedURL, err := url.Parse(apiURL)
 	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {

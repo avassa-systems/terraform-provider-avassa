@@ -204,4 +204,3 @@ func decodeSystemSite(data []byte) (*sdk.Site, error) {
 
 	return &site, nil
 }
-

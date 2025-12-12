@@ -16,10 +16,19 @@ jobs:
 
       - name: Build and Package with Dagger
         uses: dagger/dagger-for-github@v8.2.0
+        env:
+          SIGN_URL: ${{ secrets.SIGN_URL }}
+          SIGN_TOKEN: ${{ secrets.SIGN_TOKEN }}
         with:
           version: "latest"
           verb: call
-          args: release --version ${{ github.ref_name }} export --path ./dist
+          args: >-
+            release
+            --version ${{ github.ref_name }}
+            sign
+            --sign-url env:SIGN_URL
+            --sign-token env:SIGN_TOKEN
+            export --path ./dist
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

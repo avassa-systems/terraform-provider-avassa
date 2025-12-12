@@ -77,6 +77,9 @@ func (r *avassaTenantResource) Schema(ctx context.Context, req resource.SchemaRe
 				Validators: []validator.String{
 					stringvalidator.OneOf("system", "site-provider", "application-owner"),
 				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"policies": schema.ListAttribute{
 				Required:            true,

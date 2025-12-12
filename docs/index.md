@@ -14,19 +14,19 @@ Provider for managing Avassa resources.
 ```terraform
 # Example 1: Direct configuration using api_url and auth_token
 provider "avassa" {
-  api_url    = "https://api.example.avassa.net"
-  auth_token = var.avassa_auth_token
+  api_url    = "<avassa-api-url"
+  auth_token = "<avassa-auth-token>"
 }
 
 # Example 2: Profile-based configuration
 provider "avassa" {
-  profile = "tf1" # Uses ~/.config/supctl/profiles/tf1/
+  profile = "my-profile" # Uses ~/.config/supctl/profiles/my-profile/
 }
 
 # Example 3: Profile-based configuration with custom config path
 provider "avassa" {
-  profile      = "production"
-  profile_path = "/custom/path/to/profiles" # Uses /custom/path/to/profiles/production/
+  profile      = "my-profile"
+  profile_path = "/custom/path/to/profiles" # Uses /custom/path/to/profiles/my-profile/
 }
 ```
 

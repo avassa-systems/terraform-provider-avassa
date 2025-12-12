@@ -1,5 +1,7 @@
 # Terraform Provider Avassa
 
+_This is an early prototype version. There is a risk for breaking changes._
+
 Terraform provider for managing [Avassa](https://www.avassa.io/) resources.
 
 ## Requirements
@@ -21,8 +23,8 @@ make install
 
 ```terraform
 provider "avassa" {
-  api_url    = "https://api.example.avassa.cloud"
-  auth_token = var.avassa_auth_token
+  api_url    = "<api-url>"
+  auth_token = "<token>"
 }
 ```
 or set `AVASSA_API_URL=<url>` _and_ `AVASSA_AUTH_TOKEN=<token>` with
