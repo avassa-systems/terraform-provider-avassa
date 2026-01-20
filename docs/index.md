@@ -35,7 +35,7 @@ provider "avassa" {
 
 ### Optional
 
-- `api_url` (String) Base URL for the Avassa API (for example, https://api.example.avassa.net). Cannot be used with profile.
+- `api_url` (String) Base URL for the Avassa API (for example, https://api.<avassa-environment-url>). Cannot be used with profile.
 - `auth_token` (String, Sensitive) Bearer token used to authenticate to the Avassa API. Cannot be used with profile.
 - `profile` (String) Named profile to use for configuration. Loads configuration from $XDG_CONFIG_HOME/supctl/profiles/{profile}/ (defaults to ~/.config/supctl/profiles/{profile}/ if XDG_CONFIG_HOME is not set) or the directory specified by profile_path. Defaults to "default" when direct configuration is not provided. Cannot be used with api_url or auth_token. Can also be set with the AVASSA_PROFILE environment variable.
 - `profile_path` (String) Custom path to the configuration directory. Defaults to $XDG_CONFIG_HOME/supctl/profiles/ (or ~/.config/supctl/profiles/ if XDG_CONFIG_HOME is not set). Only used with profile. Can also be set with the AVASSA_PROFILE_DIR or SUPCTL_PROFILE_DIR environment variables (AVASSA_PROFILE_DIR takes precedence).
