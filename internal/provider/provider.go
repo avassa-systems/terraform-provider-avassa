@@ -3,12 +3,9 @@ package provider
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/avassa-systems/terraform-provider-avassa/avassaapi"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -69,6 +66,7 @@ func (p *AvassaProvider) Schema(ctx context.Context, req provider.SchemaRequest,
 				MarkdownDescription: "Named profile to use for configuration. Loads configuration from $XDG_CONFIG_HOME/supctl/profiles/{profile}/ (defaults to ~/.config/supctl/profiles/{profile}/ if XDG_CONFIG_HOME is not set) or the directory specified by profile_path. Defaults to \"default\" when direct configuration is not provided. Cannot be used with api_url or auth_token. Can also be set with the AVASSA_PROFILE environment variable.",
 				Optional:            true,
 				Validators: []validator.String{
+					stringvalidator.ConflictsWith(path.MatchRoot("api_url")),
 					stringvalidator.ConflictsWith(path.MatchRoot("auth_token")),
 				},
 			},
@@ -76,6 +74,7 @@ func (p *AvassaProvider) Schema(ctx context.Context, req provider.SchemaRequest,
 				MarkdownDescription: "Custom path to the configuration directory. Defaults to $XDG_CONFIG_HOME/supctl/profiles/ (or ~/.config/supctl/profiles/ if XDG_CONFIG_HOME is not set). Only used with profile. Can also be set with the AVASSA_PROFILE_DIR or SUPCTL_PROFILE_DIR environment variables (AVASSA_PROFILE_DIR takes precedence).",
 				Optional:            true,
 				Validators: []validator.String{
+					stringvalidator.ConflictsWith(path.MatchRoot("api_url")),
 					stringvalidator.ConflictsWith(path.MatchRoot("auth_token")),
 				},
 			},
@@ -95,75 +94,42 @@ func (p *AvassaProvider) Configure(ctx context.Context, req provider.ConfigureRe
 		return
 	}
 
-	// Determine configuration values with precedence: provider config > env vars > defaults
-	// Get profile name (provider config takes precedence; fall back to AVASSA_PROFILE when direct config not provided)
+	// Read Terraform configuration values (environment variables and profile loading
+	// are intentionally handled inside the avassaapi package).
 	profileName := ""
-	if !data.Profile.IsNull() && !data.Profile.IsUnknown() {
+	if data.Profile.IsUnknown() {
+		resp.Diagnostics.AddError("Unknown Profile", "The provider cannot determine the profile configuration value.")
+		return
+	}
+	if !data.Profile.IsNull() {
 		profileName = strings.TrimSpace(data.Profile.ValueString())
 	}
 
-	// Get profile path override (provider config)
 	profilePath := ""
-	if !data.ProfilePath.IsNull() && !data.ProfilePath.IsUnknown() {
+	if data.ProfilePath.IsUnknown() {
+		resp.Diagnostics.AddError("Unknown Profile Path", "The provider cannot determine the profile_path configuration value.")
+		return
+	}
+	if !data.ProfilePath.IsNull() {
 		profilePath = strings.TrimSpace(data.ProfilePath.ValueString())
 	}
-	// Note: AVASSA_PROFILE_DIR/SUPCTL_PROFILE_DIR precedence handled in avassaapi.LoadProfile
 
 	apiURL := ""
-	if !data.APIURL.IsNull() && !data.APIURL.IsUnknown() {
+	if data.APIURL.IsUnknown() {
+		resp.Diagnostics.AddError("Unknown API URL", "The provider cannot determine the api_url configuration value.")
+		return
+	}
+	if !data.APIURL.IsNull() {
 		apiURL = strings.TrimSpace(data.APIURL.ValueString())
 	}
 
 	authToken := ""
-	if !data.AuthToken.IsNull() && !data.AuthToken.IsUnknown() {
+	if data.AuthToken.IsUnknown() {
+		resp.Diagnostics.AddError("Unknown Auth Token", "The provider cannot determine the auth_token configuration value.")
+		return
+	}
+	if !data.AuthToken.IsNull() {
 		authToken = strings.TrimSpace(data.AuthToken.ValueString())
-	}
-
-	directConfigExplicit := !data.APIURL.IsNull() || !data.AuthToken.IsNull()
-
-	if profileName == "" && !directConfigExplicit {
-		if envProfile := os.Getenv("AVASSA_PROFILE"); envProfile != "" {
-			profileName = strings.TrimSpace(envProfile)
-		}
-	}
-
-	var err error
-
-	switch {
-	case profileName != "":
-		apiURL, authToken, err = avassaapi.LoadProfile(profileName, profilePath)
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Profile Configuration Error",
-				fmt.Sprintf("Failed to load profile %q: %s", profileName, err),
-			)
-			return
-		}
-	case directConfigExplicit:
-		if data.APIURL.IsUnknown() {
-			resp.Diagnostics.AddError("Unknown API URL", "The provider cannot determine the api_url configuration value.")
-		}
-
-		if data.AuthToken.IsUnknown() {
-			resp.Diagnostics.AddError("Unknown Auth Token", "The provider cannot determine the auth_token value.")
-		}
-
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	default:
-		resp.Diagnostics.AddError(
-			"Missing Configuration",
-			"Either profile (via 'profile' attribute or AVASSA_PROFILE environment variable) or both api_url and auth_token must be specified.",
-		)
-		return
-	}
-
-	apiURL = strings.TrimRight(apiURL, "/")
-	parsedURL, err := url.Parse(apiURL)
-	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		resp.Diagnostics.AddError("Invalid API URL", fmt.Sprintf("The provided api_url %q is not a valid URL.", apiURL))
-		return
 	}
 
 	timeoutValue := 30 * time.Second
@@ -183,9 +149,11 @@ func (p *AvassaProvider) Configure(ctx context.Context, req provider.ConfigureRe
 	}
 
 	wrappedClient, err := clients.NewClient(clients.ClientConfig{
-		BaseURL: apiURL,
-		Token:   authToken,
-		Timeout: timeoutValue,
+		BaseURL:     apiURL,
+		Token:       authToken,
+		Profile:     profileName,
+		ProfilePath: profilePath,
+		Timeout:     timeoutValue,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(

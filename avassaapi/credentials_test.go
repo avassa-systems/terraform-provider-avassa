@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestGetCredentialsFromEnv_WithProfile(t *testing.T) {
+func TestResolveCredentials_WithEnvProfile(t *testing.T) {
 	tmpDir := t.TempDir()
 	profileDir := filepath.Join(tmpDir, "test-profile")
 	if err := os.MkdirAll(profileDir, 0o755); err != nil {
@@ -25,7 +25,7 @@ func TestGetCredentialsFromEnv_WithProfile(t *testing.T) {
 
 	t.Setenv("AVASSA_PROFILE", "test-profile")
 
-	apiURL, authToken, err := GetCredentialsFromEnv(tmpDir)
+	apiURL, authToken, err := ResolveCredentials("", tmpDir, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -41,12 +41,12 @@ func TestGetCredentialsFromEnv_WithProfile(t *testing.T) {
 	}
 }
 
-func TestGetCredentialsFromEnv_WithDirectConfig(t *testing.T) {
+func TestResolveCredentials_WithEnvDirectConfig(t *testing.T) {
 	t.Setenv("AVASSA_PROFILE", "")
 	t.Setenv("AVASSA_API_URL", "https://api.test.com:8443")
 	t.Setenv("AVASSA_AUTH_TOKEN", "direct-token-456")
 
-	apiURL, authToken, err := GetCredentialsFromEnv("")
+	apiURL, authToken, err := ResolveCredentials("", "", "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -62,22 +62,22 @@ func TestGetCredentialsFromEnv_WithDirectConfig(t *testing.T) {
 	}
 }
 
-func TestGetCredentialsFromEnv_MissingAPIURL(t *testing.T) {
+func TestResolveCredentials_MissingAPIURL(t *testing.T) {
 	t.Setenv("AVASSA_PROFILE", "")
 	t.Setenv("AVASSA_API_URL", "")
 	t.Setenv("AVASSA_AUTH_TOKEN", "token")
 
-	if _, _, err := GetCredentialsFromEnv(""); err == nil {
+	if _, _, err := ResolveCredentials("", "", "", ""); err == nil {
 		t.Fatal("expected error when AVASSA_API_URL is missing, got nil")
 	}
 }
 
-func TestGetCredentialsFromEnv_MissingAuthToken(t *testing.T) {
+func TestResolveCredentials_MissingAuthToken(t *testing.T) {
 	t.Setenv("AVASSA_PROFILE", "")
 	t.Setenv("AVASSA_AUTH_TOKEN", "")
 	t.Setenv("AVASSA_API_URL", "https://api.test.com")
 
-	if _, _, err := GetCredentialsFromEnv(""); err == nil {
+	if _, _, err := ResolveCredentials("", "", "", ""); err == nil {
 		t.Fatal("expected error when AVASSA_AUTH_TOKEN is missing, got nil")
 	}
 }

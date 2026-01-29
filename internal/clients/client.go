@@ -19,8 +19,11 @@ type Client struct {
 type ClientConfig struct {
 	BaseURL string
 	Token   string
-	Timeout time.Duration
-	Retry   *RetryConfig
+	Profile string
+	// ProfilePath is an optional override for the supctl profiles base directory.
+	ProfilePath string
+	Timeout     time.Duration
+	Retry       *RetryConfig
 }
 
 type RetryConfig struct {
@@ -55,9 +58,11 @@ var errClientNotConfigured = errors.New("avassa client is not configured")
 
 func NewClient(config ClientConfig) (*Client, error) {
 	apiClient, err := avassaapi.NewClient(avassaapi.Config{
-		BaseURL: config.BaseURL,
-		Token:   config.Token,
-		Timeout: config.Timeout,
+		BaseURL:     config.BaseURL,
+		Token:       config.Token,
+		Profile:     config.Profile,
+		ProfilePath: config.ProfilePath,
+		Timeout:     config.Timeout,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Avassa API client: %w", err)

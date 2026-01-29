@@ -19,6 +19,13 @@ type Config struct {
 	// Token is an optional bearer token. When HTTPClient is nil, the client will
 	// construct a transport that injects the Authorization header using this token.
 	Token string
+	// Profile selects a named supctl profile to load configuration from. When set,
+	// it takes precedence over BaseURL/Token.
+	Profile string
+	// ProfilePath is an optional override for the supctl profiles base directory.
+	// When empty, LoadProfile resolves the base directory using environment variables
+	// and XDG defaults.
+	ProfilePath string
 	// Timeout is applied to the constructed http.Client when HTTPClient is nil. If
 	// zero, a default of 30 seconds is used.
 	Timeout time.Duration
@@ -83,27 +90,42 @@ func (e *RequestError) Unwrap() error {
 
 // NewClient constructs a Client using the supplied configuration.
 func NewClient(cfg Config) (*Client, error) {
-	trimmed := strings.TrimSpace(cfg.BaseURL)
+	baseURL := ""
+	token := ""
+
+	// Resolve credentials within avassaapi so callers do not need to understand
+	// environment variables, profiles, or default fallbacks.
+	//
+	// When cfg.HTTPClient is provided, the resolved token is intentionally ignored
+	// by this client (callers are expected to handle auth in their transport), but
+	// we still require credentials to be valid and present.
+	resolvedBaseURL, resolvedToken, err := ResolveCredentials(cfg.Profile, cfg.ProfilePath, cfg.BaseURL, cfg.Token)
+	if err != nil {
+		return nil, err
+	}
+	baseURL = resolvedBaseURL
+	token = resolvedToken
+
+	trimmed := strings.TrimSpace(baseURL)
 	if trimmed == "" {
 		return nil, errors.New("base URL must be provided")
 	}
 
-	// Normalise by removing a trailing slash to simplify path resolution.
 	trimmed = strings.TrimRight(trimmed, "/")
 	parsed, err := url.Parse(trimmed)
 	if err != nil {
-		return nil, fmt.Errorf("invalid base URL %q: %w", cfg.BaseURL, err)
+		return nil, fmt.Errorf("invalid base URL %q: %w", baseURL, err)
 	}
 
 	if parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("base URL %q must include scheme and host", cfg.BaseURL)
+		return nil, fmt.Errorf("base URL %q must include scheme and host", baseURL)
 	}
 
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{
 			Timeout:   defaultTimeout(cfg.Timeout),
-			Transport: newAuthTransport(cfg.Token, http.DefaultTransport),
+			Transport: newAuthTransport(token, http.DefaultTransport),
 		}
 	}
 

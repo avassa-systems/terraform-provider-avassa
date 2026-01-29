@@ -4,21 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/avassa-systems/terraform-provider-avassa/avassaapi"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
 )
 
 func AvassaClient(t testing.TB) *clients.Client {
 	t.Helper()
 
-	apiURL, token, err := avassaapi.GetCredentialsFromEnv("")
-	if err != nil {
-		t.Fatalf("failed to read Avassa credentials from environment: %v", err)
-	}
-
 	client, err := clients.NewClient(clients.ClientConfig{
-		BaseURL: apiURL,
-		Token:   token,
+		// Intentionally omit BaseURL and Token so avassaapi handles credential
+		// resolution (profile first, then direct environment variables).
+		BaseURL: "",
+		Token:   "",
 		Timeout: 30 * time.Second,
 	})
 	if err != nil {
