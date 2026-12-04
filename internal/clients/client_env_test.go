@@ -1,9 +1,27 @@
 package clients
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	avassasdk "github.com/avassa-systems/avassa-go-sdk"
 )
+
+// authCapture starts a server recording the Authorization header of the last request.
+func authCapture(t *testing.T) (*httptest.Server, *string) {
+	t.Helper()
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &got
+}
 
 func TestNewClient_UsesEnvWhenMissingBaseURLAndToken(t *testing.T) {
 	t.Setenv("AVASSA_PROFILE", "")
@@ -15,18 +33,19 @@ func TestNewClient_UsesEnvWhenMissingBaseURLAndToken(t *testing.T) {
 		t.Fatalf("expected NewClient to succeed, got error: %v", err)
 	}
 
-	if client == nil || client.API == nil {
-		t.Fatalf("expected client and client.API to be non-nil")
+	if client == nil {
+		t.Fatalf("expected client to be non-nil")
 	}
 }
 
 func TestNewClient_DoesNotOverrideExplicitConfig(t *testing.T) {
+	srv, gotAuth := authCapture(t)
 	t.Setenv("AVASSA_PROFILE", "")
 	t.Setenv("AVASSA_API_URL", "https://api.env.example")
 	t.Setenv("AVASSA_AUTH_TOKEN", "env-token")
 
 	client, err := NewClient(ClientConfig{
-		BaseURL: "https://api.explicit.example",
+		BaseURL: srv.URL,
 		Token:   "explicit-token",
 		Timeout: 1 * time.Second,
 	})
@@ -34,17 +53,20 @@ func TestNewClient_DoesNotOverrideExplicitConfig(t *testing.T) {
 		t.Fatalf("expected NewClient to succeed, got error: %v", err)
 	}
 
-	if client.Config.BaseURL != "https://api.explicit.example" {
-		t.Fatalf("expected BaseURL to remain explicit, got %q", client.Config.BaseURL)
+	// Reaching the explicit server with the explicit token shows that neither
+	// BaseURL nor Token was overridden by the environment.
+	if _, err := client.Do(context.Background(), http.MethodGet, "/", nil, avassasdk.RequestOptions{}); err != nil {
+		t.Fatalf("request to explicit BaseURL failed: %v", err)
 	}
-	if client.Config.Token != "explicit-token" {
-		t.Fatalf("expected Token to remain explicit, got %q", client.Config.Token)
+	if !strings.Contains(*gotAuth, "explicit-token") {
+		t.Fatalf("expected explicit token to be used, got Authorization %q", *gotAuth)
 	}
 }
 
 func TestNewClient_UsesEnvForOnlyMissingFields(t *testing.T) {
+	srv, gotAuth := authCapture(t)
 	t.Setenv("AVASSA_PROFILE", "")
-	t.Setenv("AVASSA_API_URL", "https://api.env.example")
+	t.Setenv("AVASSA_API_URL", srv.URL)
 	t.Setenv("AVASSA_AUTH_TOKEN", "env-token")
 
 	client, err := NewClient(ClientConfig{
@@ -56,8 +78,11 @@ func TestNewClient_UsesEnvForOnlyMissingFields(t *testing.T) {
 		t.Fatalf("expected NewClient to succeed, got error: %v", err)
 	}
 
-	if client.Config.Token != "explicit-token" {
-		t.Fatalf("expected Token to remain explicit, got %q", client.Config.Token)
+	if _, err := client.Do(context.Background(), http.MethodGet, "/", nil, avassasdk.RequestOptions{}); err != nil {
+		t.Fatalf("request to env BaseURL failed: %v", err)
+	}
+	if !strings.Contains(*gotAuth, "explicit-token") {
+		t.Fatalf("expected explicit token to be used, got Authorization %q", *gotAuth)
 	}
 }
 

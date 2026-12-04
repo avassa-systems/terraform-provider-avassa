@@ -1,5 +1,9 @@
-resource "avassa_system_site" "example" {
+resource "avassa_site" "example" {
   name = "my-site"
+  type = "edge"
+  topology = {
+    parent_site = "my-parent-site"
+  }
 }
 
 resource "avassa_tenant" "example" {
@@ -9,6 +13,6 @@ resource "avassa_tenant" "example" {
 }
 
 resource "avassa_assigned_site" "example" {
-  site   = avassa_system_site.example.name
+  name   = avassa_site.example.name
   tenant = avassa_tenant.example.name
 }

@@ -3,18 +3,45 @@
 page_title: "avassa_assigned_site Resource - avassa"
 subcategory: ""
 description: |-
-  Manages Avassa assigned site configuration.
+  A tenant has a set of assigned sites, to which it can deploy
+  applications.
+  The tenant's parent tenant assigns sites to the tenant by
+  creating a resource in
+  /config/tenants/<tenant-name>/assigned-sites/<site-name>.
+  A tenant can see the sites it has been assigned by viewing
+  assigned-sites in the operational state, i.e.,
+  /state/assigned-sites.
+  A tenant can add its own (private) labels to a site by modifying
+  the assigned site's settings resource in the configuration, i.e,
+  /config/assigned-sites/<site-name>/settings.
 ---
 
 # avassa_assigned_site (Resource)
 
-Manages Avassa assigned site configuration.
+A tenant has a set of assigned sites, to which it can deploy
+applications.
+
+The tenant's parent tenant assigns sites to the tenant by
+creating a resource in
+`/config/tenants/<tenant-name>/assigned-sites/<site-name>`.
+
+A tenant can see the sites it has been assigned by viewing
+`assigned-sites` in the operational state, i.e.,
+`/state/assigned-sites`.
+
+A tenant can add its own (private) labels to a site by modifying
+the assigned site's settings resource in the configuration, i.e,
+`/config/assigned-sites/<site-name>/settings`.
 
 ## Example Usage
 
 ```terraform
-resource "avassa_system_site" "example" {
+resource "avassa_site" "example" {
   name = "my-site"
+  type = "edge"
+  topology = {
+    parent_site = "my-parent-site"
+  }
 }
 
 resource "avassa_tenant" "example" {
@@ -24,7 +51,7 @@ resource "avassa_tenant" "example" {
 }
 
 resource "avassa_assigned_site" "example" {
-  site   = avassa_system_site.example.name
+  name   = avassa_site.example.name
   tenant = avassa_tenant.example.name
 }
 ```
@@ -34,13 +61,14 @@ resource "avassa_assigned_site" "example" {
 
 ### Required
 
-- `site` (String) The name of the assigned site.
-- `tenant` (String) The tenant the site is assigned to.
+- `name` (String) name
+- `tenant` (String) tenant
 
 ### Optional
 
-- `labels` (Map of String) Labels assigned to the site.
-- `site_profiles` (List of String) Site profiles applied to this site.
+- `tenant_resource_profile` (String) Reference to tenant resource profile used for this assigned
+site for this tenant. This profile may be overridden by other
+system resource profiles or tenant resource profiles.
 
 ## Import
 

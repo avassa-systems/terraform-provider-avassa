@@ -1,6 +1,6 @@
 # Example 1: Direct configuration using api_url and auth_token
 provider "avassa" {
-  api_url    = "<avassa-api-url"
+  api_url    = "<avassa-api-url>"
   auth_token = "<avassa-auth-token>"
 }
 

@@ -3,12 +3,33 @@
 page_title: "avassa_tenant Data Source - avassa"
 subcategory: ""
 description: |-
-  Data source for Avassa tenant.
+  All users belong to a tenant.  A tenant is either a site
+  provider or an application owner.  Site providers can create
+  sites and control hardware resources etc.  Application owners
+  can create and manage applications and their deployments.
+  A tenant can create subtenants.  A site provider tenant can
+  create site providers and application owners, but an
+  application owner can only create other application owners.
+  A tenant that has subtenants controls which sites and
+  resources a subtenant has access to.
+  Each tenant is completely separated from other tenants.
 ---
 
 # avassa_tenant (Data Source)
 
-Data source for Avassa tenant.
+All users belong to a tenant.  A tenant is either a _site
+provider_ or an _application owner_.  Site providers can create
+sites and control hardware resources etc.  Application owners
+can create and manage applications and their deployments.
+
+A tenant can create subtenants.  A site provider tenant can
+create site providers and application owners, but an
+application owner can only create other application owners.
+
+A tenant that has subtenants controls which sites and
+resources a subtenant has access to.
+
+Each tenant is completely separated from other tenants.
 
 ## Example Usage
 
@@ -27,11 +48,15 @@ output "tenant_kind" {
 
 ### Required
 
-- `name` (String) Unique tenant identifier.
+- `name` (String) name
 
 ### Read-Only
 
 - `descriptive_name` (String) Free form name of the tenant.
-- `kind` (String) Tenant kind (system, site-provider, application-owner).
-- `policies` (List of String) Policies assigned to the tenant.
-- `resource_profile` (String) Resource profile applied to the tenant.
+- `kind` (String) kind
+- `policies` (List of String) Policies assigned to the tenant.  Each item in this field refers to
+a policy defined in the tenant's parent's policy list.
+- `tenant_resource_profile` (String) Reference to the top level tenant resource profile used for
+all hosts in all assigned sites for this tenant. This profile
+may be overridden by other system resource profiles or tenant
+resource profiles configured.

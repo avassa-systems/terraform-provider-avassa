@@ -22,7 +22,7 @@ func New(
 
 func (m *TerraformProviderAvassa) base() *dagger.Container {
 	return dag.Container().
-		From("golang:1.25").
+		From("golang:1.27").
 		WithMountedCache("/go/pkg/mod", dag.CacheVolume("go-mod")).
 		WithMountedCache("/root/.cache/go-build", dag.CacheVolume("go-build")).
 		WithWorkdir("/src").

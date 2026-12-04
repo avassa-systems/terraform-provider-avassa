@@ -3,12 +3,33 @@
 page_title: "avassa_tenant Resource - avassa"
 subcategory: ""
 description: |-
-  Manages Avassa tenant resources.
+  All users belong to a tenant.  A tenant is either a site
+  provider or an application owner.  Site providers can create
+  sites and control hardware resources etc.  Application owners
+  can create and manage applications and their deployments.
+  A tenant can create subtenants.  A site provider tenant can
+  create site providers and application owners, but an
+  application owner can only create other application owners.
+  A tenant that has subtenants controls which sites and
+  resources a subtenant has access to.
+  Each tenant is completely separated from other tenants.
 ---
 
 # avassa_tenant (Resource)
 
-Manages Avassa tenant resources.
+All users belong to a tenant.  A tenant is either a _site
+provider_ or an _application owner_.  Site providers can create
+sites and control hardware resources etc.  Application owners
+can create and manage applications and their deployments.
+
+A tenant can create subtenants.  A site provider tenant can
+create site providers and application owners, but an
+application owner can only create other application owners.
+
+A tenant that has subtenants controls which sites and
+resources a subtenant has access to.
+
+Each tenant is completely separated from other tenants.
 
 ## Example Usage
 
@@ -28,11 +49,27 @@ resource "avassa_tenant" "app" {
 
 ### Required
 
-- `kind` (String) Tenant kind (system, site-provider, application-owner).
-- `name` (String) Unique tenant identifier.
-- `policies` (List of String) Policies assigned to the tenant.
+- `kind` (String) kind
+- `name` (String) name
 
 ### Optional
 
 - `descriptive_name` (String) Free form name of the tenant.
-- `resource_profile` (String) Resource profile applied to the tenant. If set, must be between 1-63 characters.
+- `policies` (List of String) Policies assigned to the tenant.  Each item in this field refers to
+a policy defined in the tenant's parent's policy list.
+- `tenant_resource_profile` (String) Reference to the top level tenant resource profile used for
+all hosts in all assigned sites for this tenant. This profile
+may be overridden by other system resource profiles or tenant
+resource profiles configured.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+#!/usr/bin/env bash
+# The import identifier is the tenant name.
+terraform import avassa_tenant.example acme
+```

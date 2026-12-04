@@ -38,7 +38,7 @@ func TestNewClient_UsesExplicitProfileConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected NewClient to succeed, got error: %v", err)
 	}
-	if client == nil || client.API == nil {
-		t.Fatalf("expected client and client.API to be non-nil")
+	if client == nil {
+		t.Fatalf("expected client to be non-nil")
 	}
 }
