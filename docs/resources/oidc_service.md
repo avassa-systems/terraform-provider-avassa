@@ -42,6 +42,8 @@ https://accounts.google.com/) or the full URL including the
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `client_auth_method` (String) How client credentials are presented to the token endpoint.
 RFC 6749 permits one method per request.
 
@@ -66,6 +68,8 @@ method explicitly to avoid that.
 - `client_secret` (String, Sensitive) The OAuth 2.0 client secret for confidential clients.  This value
 MUST be kept confidential and is used to authenticate the client
 when exchanging an authorization code for tokens.
+- `client_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `client_secret`: the value is sent to the API but never stored in the Terraform state or plan. Requires `client_secret_wo_version`, and conflicts with `client_secret`. Requires Terraform 1.11 or later.
+- `client_secret_wo_version` (Number) Version of `client_secret_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `client_secret_wo`.
 - `default_role` (String) If no role is specified when invoking a oidc-login, then this
 role is used.
 - `discovery_ca_cert` (String) CA certificates, in PEM format, to use when validating the TLS
@@ -104,6 +108,8 @@ is to select oidc service role based on a claim provided by
 the OIDC server. In order to do this certain role specific
 parameters needs to be provided here. They will be ignored
 in the selected role. (see [below for nested schema](#nestedatt--role_select))
+- `role_select_state_hmac_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `role_select.state_hmac_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `role_select_state_hmac_key_wo_version`, and conflicts with `role_select.state_hmac_key`. Requires Terraform 1.11 or later.
+- `role_select_state_hmac_key_wo_version` (Number) Version of `role_select_state_hmac_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `role_select_state_hmac_key_wo`.
 - `server_name_indication` (String) If the discovery-url is a https URL, then this field can be
 used to configure which name must be present in the cert
 presented by the server. By default the host name from the

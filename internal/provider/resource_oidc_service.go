@@ -28,6 +28,14 @@ type oidcSvcResource struct {
 	client *clients.Client
 }
 
+type oidcSvcResourceState struct {
+	oidcSvcCfg
+	ClientSecretWo                  types.String `tfsdk:"client_secret_wo"`
+	ClientSecretWoVersion           types.Int64  `tfsdk:"client_secret_wo_version"`
+	RoleSelectStateHmacKeyWo        types.String `tfsdk:"role_select_state_hmac_key_wo"`
+	RoleSelectStateHmacKeyWoVersion types.Int64  `tfsdk:"role_select_state_hmac_key_wo_version"`
+}
+
 func (r *oidcSvcResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_oidc_service"
 }
@@ -52,13 +60,31 @@ func (r *oidcSvcResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 }
 
 func (r *oidcSvcResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan oidcSvcCfg
+	var plan oidcSvcResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToOidcSvcSDK(ctx, &plan)
+	var config oidcSvcResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.ClientSecretWo = config.ClientSecretWo
+	plan.RoleSelectStateHmacKeyWo = config.RoleSelectStateHmacKeyWo
+
+	sdkPlan := plan.oidcSvcCfg
+	if !plan.ClientSecretWo.IsNull() {
+		sdkPlan.ClientSecret = plan.ClientSecretWo
+	}
+	if !plan.RoleSelectStateHmacKeyWo.IsNull() && sdkPlan.RoleSelect != nil {
+		c0 := *sdkPlan.RoleSelect
+		c0.StateHmacKey = plan.RoleSelectStateHmacKeyWo
+		sdkPlan.RoleSelect = &c0
+	}
+
+	obj, diags := planToOidcSvcSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +106,12 @@ func (r *oidcSvcResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcSDK(ctx, getResult.OidcSvc)
+	newStateBase, stateDiags := stateFromOidcSvcSDK(ctx, getResult.OidcSvc)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcResourceState{oidcSvcCfg: newStateBase}
 
 	if plan.RoleSelect == nil {
 		newState.RoleSelect = nil
@@ -110,12 +137,22 @@ func (r *oidcSvcResource) Create(ctx context.Context, req resource.CreateRequest
 	if !plan.ClientAuthMethod.IsUnknown() {
 		newState.ClientAuthMethod = plan.ClientAuthMethod
 	}
+	newState.ClientSecretWo = types.StringNull()
+	newState.ClientSecretWoVersion = plan.ClientSecretWoVersion
+	if !plan.ClientSecretWoVersion.IsNull() {
+		newState.ClientSecret = types.StringNull()
+	}
+	newState.RoleSelectStateHmacKeyWo = types.StringNull()
+	newState.RoleSelectStateHmacKeyWoVersion = plan.RoleSelectStateHmacKeyWoVersion
+	if !plan.RoleSelectStateHmacKeyWoVersion.IsNull() && newState.RoleSelect != nil {
+		newState.RoleSelect.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state oidcSvcCfg
+	var state oidcSvcResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -132,11 +169,12 @@ func (r *oidcSvcResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcSDK(ctx, result.OidcSvc)
+	newStateBase, stateDiags := stateFromOidcSvcSDK(ctx, result.OidcSvc)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcResourceState{oidcSvcCfg: newStateBase}
 
 	if state.RoleSelect == nil {
 		newState.RoleSelect = nil
@@ -144,18 +182,46 @@ func (r *oidcSvcResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.ClientSecretWo = types.StringNull()
+	newState.ClientSecretWoVersion = state.ClientSecretWoVersion
+	if !state.ClientSecretWoVersion.IsNull() {
+		newState.ClientSecret = types.StringNull()
+	}
+	newState.RoleSelectStateHmacKeyWo = types.StringNull()
+	newState.RoleSelectStateHmacKeyWoVersion = state.RoleSelectStateHmacKeyWoVersion
+	if !state.RoleSelectStateHmacKeyWoVersion.IsNull() && newState.RoleSelect != nil {
+		newState.RoleSelect.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan oidcSvcCfg
+	var plan oidcSvcResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToOidcSvcSDK(ctx, &plan)
+	var config oidcSvcResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.ClientSecretWo = config.ClientSecretWo
+	plan.RoleSelectStateHmacKeyWo = config.RoleSelectStateHmacKeyWo
+
+	sdkPlan := plan.oidcSvcCfg
+	if !plan.ClientSecretWo.IsNull() {
+		sdkPlan.ClientSecret = plan.ClientSecretWo
+	}
+	if !plan.RoleSelectStateHmacKeyWo.IsNull() && sdkPlan.RoleSelect != nil {
+		c0 := *sdkPlan.RoleSelect
+		c0.StateHmacKey = plan.RoleSelectStateHmacKeyWo
+		sdkPlan.RoleSelect = &c0
+	}
+
+	obj, diags := planToOidcSvcSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -179,11 +245,12 @@ func (r *oidcSvcResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcSDK(ctx, getResult.OidcSvc)
+	newStateBase, stateDiags := stateFromOidcSvcSDK(ctx, getResult.OidcSvc)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcResourceState{oidcSvcCfg: newStateBase}
 
 	if plan.RoleSelect == nil {
 		newState.RoleSelect = nil
@@ -209,12 +276,22 @@ func (r *oidcSvcResource) Update(ctx context.Context, req resource.UpdateRequest
 	if !plan.ClientAuthMethod.IsUnknown() {
 		newState.ClientAuthMethod = plan.ClientAuthMethod
 	}
+	newState.ClientSecretWo = types.StringNull()
+	newState.ClientSecretWoVersion = plan.ClientSecretWoVersion
+	if !plan.ClientSecretWoVersion.IsNull() {
+		newState.ClientSecret = types.StringNull()
+	}
+	newState.RoleSelectStateHmacKeyWo = types.StringNull()
+	newState.RoleSelectStateHmacKeyWoVersion = plan.RoleSelectStateHmacKeyWoVersion
+	if !plan.RoleSelectStateHmacKeyWoVersion.IsNull() && newState.RoleSelect != nil {
+		newState.RoleSelect.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state oidcSvcCfg
+	var state oidcSvcResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

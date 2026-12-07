@@ -28,6 +28,12 @@ type approleResource struct {
 	client *clients.Client
 }
 
+type approleResourceState struct {
+	approleCfg
+	FixedRoleIdWo        types.String `tfsdk:"fixed_role_id_wo"`
+	FixedRoleIdWoVersion types.Int64  `tfsdk:"fixed_role_id_wo_version"`
+}
+
 func (r *approleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_approle"
 }
@@ -52,13 +58,25 @@ func (r *approleResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 }
 
 func (r *approleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan approleCfg
+	var plan approleResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToApproleSDK(ctx, &plan)
+	var config approleResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.FixedRoleIdWo = config.FixedRoleIdWo
+
+	sdkPlan := plan.approleCfg
+	if !plan.FixedRoleIdWo.IsNull() {
+		sdkPlan.FixedRoleId = plan.FixedRoleIdWo
+	}
+
+	obj, diags := planToApproleSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +98,12 @@ func (r *approleResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	newState, stateDiags := stateFromApproleSDK(ctx, getResult.Approle)
+	newStateBase, stateDiags := stateFromApproleSDK(ctx, getResult.Approle)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := approleResourceState{approleCfg: newStateBase}
 
 	if plan.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -128,12 +147,17 @@ func (r *approleResource) Create(ctx context.Context, req resource.CreateRequest
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.FixedRoleIdWo = types.StringNull()
+	newState.FixedRoleIdWoVersion = plan.FixedRoleIdWoVersion
+	if !plan.FixedRoleIdWoVersion.IsNull() {
+		newState.FixedRoleId = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *approleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state approleCfg
+	var state approleResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -150,11 +174,12 @@ func (r *approleResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	newState, stateDiags := stateFromApproleSDK(ctx, result.Approle)
+	newStateBase, stateDiags := stateFromApproleSDK(ctx, result.Approle)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := approleResourceState{approleCfg: newStateBase}
 
 	if state.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -162,18 +187,35 @@ func (r *approleResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.FixedRoleIdWo = types.StringNull()
+	newState.FixedRoleIdWoVersion = state.FixedRoleIdWoVersion
+	if !state.FixedRoleIdWoVersion.IsNull() {
+		newState.FixedRoleId = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *approleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan approleCfg
+	var plan approleResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToApproleSDK(ctx, &plan)
+	var config approleResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.FixedRoleIdWo = config.FixedRoleIdWo
+
+	sdkPlan := plan.approleCfg
+	if !plan.FixedRoleIdWo.IsNull() {
+		sdkPlan.FixedRoleId = plan.FixedRoleIdWo
+	}
+
+	obj, diags := planToApproleSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -197,11 +239,12 @@ func (r *approleResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	newState, stateDiags := stateFromApproleSDK(ctx, getResult.Approle)
+	newStateBase, stateDiags := stateFromApproleSDK(ctx, getResult.Approle)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := approleResourceState{approleCfg: newStateBase}
 
 	if plan.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -245,12 +288,17 @@ func (r *approleResource) Update(ctx context.Context, req resource.UpdateRequest
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.FixedRoleIdWo = types.StringNull()
+	newState.FixedRoleIdWoVersion = plan.FixedRoleIdWoVersion
+	if !plan.FixedRoleIdWoVersion.IsNull() {
+		newState.FixedRoleId = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *approleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state approleCfg
+	var state approleResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

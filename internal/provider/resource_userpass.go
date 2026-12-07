@@ -28,6 +28,12 @@ type userpassResource struct {
 	client *clients.Client
 }
 
+type userpassResourceState struct {
+	userpassCfg
+	PasswordWo        types.String `tfsdk:"password_wo"`
+	PasswordWoVersion types.Int64  `tfsdk:"password_wo_version"`
+}
+
 func (r *userpassResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_userpass"
 }
@@ -52,20 +58,25 @@ func (r *userpassResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 }
 
 func (r *userpassResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan userpassCfg
+	var plan userpassResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	var config userpassCfg
+	var config userpassResourceState
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	plan.Password = config.Password
+	plan.PasswordWo = config.PasswordWo
 
-	obj, diags := planToUserpassSDK(ctx, &plan)
+	sdkPlan := plan.userpassCfg
+	if !plan.PasswordWo.IsNull() {
+		sdkPlan.Password = plan.PasswordWo
+	}
+
+	obj, diags := planToUserpassSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -87,11 +98,12 @@ func (r *userpassResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	newState, stateDiags := stateFromUserpassSDK(ctx, getResult.Userpass)
+	newStateBase, stateDiags := stateFromUserpassSDK(ctx, getResult.Userpass)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := userpassResourceState{userpassCfg: newStateBase}
 
 	if plan.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -126,12 +138,18 @@ func (r *userpassResource) Create(ctx context.Context, req resource.CreateReques
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.Password = plan.Password
+	newState.PasswordWo = types.StringNull()
+	newState.PasswordWoVersion = plan.PasswordWoVersion
+	if !plan.PasswordWoVersion.IsNull() {
+		newState.Password = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *userpassResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state userpassCfg
+	var state userpassResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -148,11 +166,12 @@ func (r *userpassResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	newState, stateDiags := stateFromUserpassSDK(ctx, result.Userpass)
+	newStateBase, stateDiags := stateFromUserpassSDK(ctx, result.Userpass)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := userpassResourceState{userpassCfg: newStateBase}
 
 	if state.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -160,25 +179,36 @@ func (r *userpassResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.Password = state.Password
+	newState.PasswordWo = types.StringNull()
+	newState.PasswordWoVersion = state.PasswordWoVersion
+	if !state.PasswordWoVersion.IsNull() {
+		newState.Password = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *userpassResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan userpassCfg
+	var plan userpassResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	var config userpassCfg
+	var config userpassResourceState
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	plan.Password = config.Password
+	plan.PasswordWo = config.PasswordWo
 
-	obj, diags := planToUserpassSDK(ctx, &plan)
+	sdkPlan := plan.userpassCfg
+	if !plan.PasswordWo.IsNull() {
+		sdkPlan.Password = plan.PasswordWo
+	}
+
+	obj, diags := planToUserpassSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -202,11 +232,12 @@ func (r *userpassResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	newState, stateDiags := stateFromUserpassSDK(ctx, getResult.Userpass)
+	newStateBase, stateDiags := stateFromUserpassSDK(ctx, getResult.Userpass)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := userpassResourceState{userpassCfg: newStateBase}
 
 	if plan.TokenSpiffeX509 == nil {
 		newState.TokenSpiffeX509 = nil
@@ -241,12 +272,18 @@ func (r *userpassResource) Update(ctx context.Context, req resource.UpdateReques
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.Password = plan.Password
+	newState.PasswordWo = types.StringNull()
+	newState.PasswordWoVersion = plan.PasswordWoVersion
+	if !plan.PasswordWoVersion.IsNull() {
+		newState.Password = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *userpassResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state userpassCfg
+	var state userpassResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

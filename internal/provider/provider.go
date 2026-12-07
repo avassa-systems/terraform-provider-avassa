@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -18,6 +19,7 @@ import (
 )
 
 var _ provider.Provider = &AvassaProvider{}
+var _ provider.ProviderWithEphemeralResources = &AvassaProvider{}
 
 // AvassaProvider is the Terraform provider for the Avassa API.
 type AvassaProvider struct {
@@ -163,6 +165,7 @@ func (p *AvassaProvider) Configure(ctx context.Context, req provider.ConfigureRe
 
 	resp.DataSourceData = client
 	resp.ResourceData = client
+	resp.EphemeralResourceData = client
 }
 
 // Resources returns all resources; the list is generated (see registry.go).
@@ -173,6 +176,12 @@ func (p *AvassaProvider) Resources(_ context.Context) []func() resource.Resource
 // DataSources returns all data sources; the list is generated (see registry.go).
 func (p *AvassaProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return generatedDataSources()
+}
+
+// EphemeralResources returns all ephemeral resources; the list is generated
+// (see registry.go).
+func (p *AvassaProvider) EphemeralResources(_ context.Context) []func() ephemeral.EphemeralResource {
+	return generatedEphemeralResources()
 }
 
 // userAgent identifies the provider and the Terraform (or OpenTofu) version

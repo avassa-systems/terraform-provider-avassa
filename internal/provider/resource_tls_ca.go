@@ -28,6 +28,16 @@ type tlsCaResource struct {
 	client *clients.Client
 }
 
+type tlsCaResourceState struct {
+	tlsCaCfg
+	CaPrivateKeyWo                  types.String `tfsdk:"ca_private_key_wo"`
+	CaPrivateKeyWoVersion           types.Int64  `tfsdk:"ca_private_key_wo_version"`
+	ScepChallengePasswordWo         types.String `tfsdk:"scep_challenge_password_wo"`
+	ScepChallengePasswordWoVersion  types.Int64  `tfsdk:"scep_challenge_password_wo_version"`
+	EstInitialEnrollSecretWo        types.String `tfsdk:"est_initial_enroll_secret_wo"`
+	EstInitialEnrollSecretWoVersion types.Int64  `tfsdk:"est_initial_enroll_secret_wo_version"`
+}
+
 func (r *tlsCaResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_tls_ca"
 }
@@ -52,13 +62,37 @@ func (r *tlsCaResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 }
 
 func (r *tlsCaResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan tlsCaCfg
+	var plan tlsCaResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToTlsCaSDK(ctx, &plan)
+	var config tlsCaResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.CaPrivateKeyWo = config.CaPrivateKeyWo
+	plan.ScepChallengePasswordWo = config.ScepChallengePasswordWo
+	plan.EstInitialEnrollSecretWo = config.EstInitialEnrollSecretWo
+
+	sdkPlan := plan.tlsCaCfg
+	if !plan.CaPrivateKeyWo.IsNull() {
+		sdkPlan.CaPrivateKey = plan.CaPrivateKeyWo
+	}
+	if !plan.ScepChallengePasswordWo.IsNull() && sdkPlan.Scep != nil {
+		c0 := *sdkPlan.Scep
+		c0.ChallengePassword = plan.ScepChallengePasswordWo
+		sdkPlan.Scep = &c0
+	}
+	if !plan.EstInitialEnrollSecretWo.IsNull() && sdkPlan.Est != nil {
+		c0 := *sdkPlan.Est
+		c0.InitialEnrollSecret = plan.EstInitialEnrollSecretWo
+		sdkPlan.Est = &c0
+	}
+
+	obj, diags := planToTlsCaSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +114,12 @@ func (r *tlsCaResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	newState, stateDiags := stateFromTlsCaSDK(ctx, getResult.TlsCa)
+	newStateBase, stateDiags := stateFromTlsCaSDK(ctx, getResult.TlsCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := tlsCaResourceState{tlsCaCfg: newStateBase}
 
 	if plan.Scep == nil {
 		newState.Scep = nil
@@ -128,12 +163,27 @@ func (r *tlsCaResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if !plan.OldestVers.IsUnknown() {
 		newState.OldestVers = plan.OldestVers
 	}
+	newState.CaPrivateKeyWo = types.StringNull()
+	newState.CaPrivateKeyWoVersion = plan.CaPrivateKeyWoVersion
+	if !plan.CaPrivateKeyWoVersion.IsNull() {
+		newState.CaPrivateKey = types.StringNull()
+	}
+	newState.ScepChallengePasswordWo = types.StringNull()
+	newState.ScepChallengePasswordWoVersion = plan.ScepChallengePasswordWoVersion
+	if !plan.ScepChallengePasswordWoVersion.IsNull() && newState.Scep != nil {
+		newState.Scep.ChallengePassword = types.StringNull()
+	}
+	newState.EstInitialEnrollSecretWo = types.StringNull()
+	newState.EstInitialEnrollSecretWoVersion = plan.EstInitialEnrollSecretWoVersion
+	if !plan.EstInitialEnrollSecretWoVersion.IsNull() && newState.Est != nil {
+		newState.Est.InitialEnrollSecret = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *tlsCaResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state tlsCaCfg
+	var state tlsCaResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -150,11 +200,12 @@ func (r *tlsCaResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	newState, stateDiags := stateFromTlsCaSDK(ctx, result.TlsCa)
+	newStateBase, stateDiags := stateFromTlsCaSDK(ctx, result.TlsCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := tlsCaResourceState{tlsCaCfg: newStateBase}
 
 	if state.Scep == nil {
 		newState.Scep = nil
@@ -174,18 +225,57 @@ func (r *tlsCaResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.CaPrivateKeyWo = types.StringNull()
+	newState.CaPrivateKeyWoVersion = state.CaPrivateKeyWoVersion
+	if !state.CaPrivateKeyWoVersion.IsNull() {
+		newState.CaPrivateKey = types.StringNull()
+	}
+	newState.ScepChallengePasswordWo = types.StringNull()
+	newState.ScepChallengePasswordWoVersion = state.ScepChallengePasswordWoVersion
+	if !state.ScepChallengePasswordWoVersion.IsNull() && newState.Scep != nil {
+		newState.Scep.ChallengePassword = types.StringNull()
+	}
+	newState.EstInitialEnrollSecretWo = types.StringNull()
+	newState.EstInitialEnrollSecretWoVersion = state.EstInitialEnrollSecretWoVersion
+	if !state.EstInitialEnrollSecretWoVersion.IsNull() && newState.Est != nil {
+		newState.Est.InitialEnrollSecret = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *tlsCaResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan tlsCaCfg
+	var plan tlsCaResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToTlsCaSDK(ctx, &plan)
+	var config tlsCaResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.CaPrivateKeyWo = config.CaPrivateKeyWo
+	plan.ScepChallengePasswordWo = config.ScepChallengePasswordWo
+	plan.EstInitialEnrollSecretWo = config.EstInitialEnrollSecretWo
+
+	sdkPlan := plan.tlsCaCfg
+	if !plan.CaPrivateKeyWo.IsNull() {
+		sdkPlan.CaPrivateKey = plan.CaPrivateKeyWo
+	}
+	if !plan.ScepChallengePasswordWo.IsNull() && sdkPlan.Scep != nil {
+		c0 := *sdkPlan.Scep
+		c0.ChallengePassword = plan.ScepChallengePasswordWo
+		sdkPlan.Scep = &c0
+	}
+	if !plan.EstInitialEnrollSecretWo.IsNull() && sdkPlan.Est != nil {
+		c0 := *sdkPlan.Est
+		c0.InitialEnrollSecret = plan.EstInitialEnrollSecretWo
+		sdkPlan.Est = &c0
+	}
+
+	obj, diags := planToTlsCaSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -209,11 +299,12 @@ func (r *tlsCaResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	newState, stateDiags := stateFromTlsCaSDK(ctx, getResult.TlsCa)
+	newStateBase, stateDiags := stateFromTlsCaSDK(ctx, getResult.TlsCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := tlsCaResourceState{tlsCaCfg: newStateBase}
 
 	if plan.Scep == nil {
 		newState.Scep = nil
@@ -257,12 +348,27 @@ func (r *tlsCaResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !plan.OldestVers.IsUnknown() {
 		newState.OldestVers = plan.OldestVers
 	}
+	newState.CaPrivateKeyWo = types.StringNull()
+	newState.CaPrivateKeyWoVersion = plan.CaPrivateKeyWoVersion
+	if !plan.CaPrivateKeyWoVersion.IsNull() {
+		newState.CaPrivateKey = types.StringNull()
+	}
+	newState.ScepChallengePasswordWo = types.StringNull()
+	newState.ScepChallengePasswordWoVersion = plan.ScepChallengePasswordWoVersion
+	if !plan.ScepChallengePasswordWoVersion.IsNull() && newState.Scep != nil {
+		newState.Scep.ChallengePassword = types.StringNull()
+	}
+	newState.EstInitialEnrollSecretWo = types.StringNull()
+	newState.EstInitialEnrollSecretWoVersion = plan.EstInitialEnrollSecretWoVersion
+	if !plan.EstInitialEnrollSecretWoVersion.IsNull() && newState.Est != nil {
+		newState.Est.InitialEnrollSecret = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *tlsCaResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state tlsCaCfg
+	var state tlsCaResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

@@ -67,6 +67,12 @@ type oidcSvcRoleProviderState struct {
 	Dist                          *oidcSvcRoleDistCfg                `tfsdk:"distribute"`
 }
 
+type oidcSvcRoleResourceState struct {
+	oidcSvcRoleProviderState
+	StateHmacKeyWo        types.String `tfsdk:"state_hmac_key_wo"`
+	StateHmacKeyWoVersion types.Int64  `tfsdk:"state_hmac_key_wo_version"`
+}
+
 func (r *oidcSvcRoleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_oidc_service_role"
 }
@@ -103,13 +109,25 @@ func (r *oidcSvcRoleResource) Schema(_ context.Context, _ resource.SchemaRequest
 }
 
 func (r *oidcSvcRoleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan oidcSvcRoleProviderState
+	var plan oidcSvcRoleResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToOidcSvcRoleSDK(ctx, &plan)
+	var config oidcSvcRoleResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.StateHmacKeyWo = config.StateHmacKeyWo
+
+	sdkPlan := plan.oidcSvcRoleProviderState
+	if !plan.StateHmacKeyWo.IsNull() {
+		sdkPlan.StateHmacKey = plan.StateHmacKeyWo
+	}
+
+	obj, diags := planToOidcSvcRoleSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -131,11 +149,12 @@ func (r *oidcSvcRoleResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcRoleSDK(ctx, getResult.OidcSvcRole)
+	newStateBase, stateDiags := stateFromOidcSvcRoleSDK(ctx, getResult.OidcSvcRole)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcRoleResourceState{oidcSvcRoleProviderState: newStateBase}
 
 	newState.Oidc_service = plan.Oidc_service
 	if plan.TokenSpiffeX509 == nil {
@@ -183,12 +202,17 @@ func (r *oidcSvcRoleResource) Create(ctx context.Context, req resource.CreateReq
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.StateHmacKeyWo = types.StringNull()
+	newState.StateHmacKeyWoVersion = plan.StateHmacKeyWoVersion
+	if !plan.StateHmacKeyWoVersion.IsNull() {
+		newState.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcRoleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state oidcSvcRoleProviderState
+	var state oidcSvcRoleResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -205,11 +229,12 @@ func (r *oidcSvcRoleResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcRoleSDK(ctx, result.OidcSvcRole)
+	newStateBase, stateDiags := stateFromOidcSvcRoleSDK(ctx, result.OidcSvcRole)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcRoleResourceState{oidcSvcRoleProviderState: newStateBase}
 
 	newState.Oidc_service = state.Oidc_service
 	if state.TokenSpiffeX509 == nil {
@@ -218,18 +243,35 @@ func (r *oidcSvcRoleResource) Read(ctx context.Context, req resource.ReadRequest
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.StateHmacKeyWo = types.StringNull()
+	newState.StateHmacKeyWoVersion = state.StateHmacKeyWoVersion
+	if !state.StateHmacKeyWoVersion.IsNull() {
+		newState.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcRoleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan oidcSvcRoleProviderState
+	var plan oidcSvcRoleResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToOidcSvcRoleSDK(ctx, &plan)
+	var config oidcSvcRoleResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.StateHmacKeyWo = config.StateHmacKeyWo
+
+	sdkPlan := plan.oidcSvcRoleProviderState
+	if !plan.StateHmacKeyWo.IsNull() {
+		sdkPlan.StateHmacKey = plan.StateHmacKeyWo
+	}
+
+	obj, diags := planToOidcSvcRoleSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -253,11 +295,12 @@ func (r *oidcSvcRoleResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	newState, stateDiags := stateFromOidcSvcRoleSDK(ctx, getResult.OidcSvcRole)
+	newStateBase, stateDiags := stateFromOidcSvcRoleSDK(ctx, getResult.OidcSvcRole)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := oidcSvcRoleResourceState{oidcSvcRoleProviderState: newStateBase}
 
 	newState.Oidc_service = plan.Oidc_service
 	if plan.TokenSpiffeX509 == nil {
@@ -305,12 +348,17 @@ func (r *oidcSvcRoleResource) Update(ctx context.Context, req resource.UpdateReq
 	if !plan.TokenRenewable.IsUnknown() {
 		newState.TokenRenewable = plan.TokenRenewable
 	}
+	newState.StateHmacKeyWo = types.StringNull()
+	newState.StateHmacKeyWoVersion = plan.StateHmacKeyWoVersion
+	if !plan.StateHmacKeyWoVersion.IsNull() {
+		newState.StateHmacKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *oidcSvcRoleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state oidcSvcRoleProviderState
+	var state oidcSvcRoleResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

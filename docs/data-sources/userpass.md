@@ -40,7 +40,7 @@ following conditions: uppercase letter, lowercase letter,
 numeric character, symbolic character.
 - `fullname` (String) Full name description of the user. Will be included as
 metadata in the resulting token.
-- `metadata` (Map of String) Metadata such as email, phone number, office etc can be associated
+- `metadata` (Map of String, Sensitive) Metadata such as email, phone number, office etc can be associated
 with a user and will be included in tokens resulting from login
 on this entry.
 - `no_passkey_token_policies` (List of String) If this leaf-list is configured then the policies in this setting

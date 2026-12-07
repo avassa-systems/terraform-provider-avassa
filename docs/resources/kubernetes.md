@@ -32,6 +32,8 @@ the tenant.
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `api_ca_cert` (String) CA Cert to use when talking to the Kubernetes API server.
 PEM encoded. This will default to the content of
 /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
@@ -67,6 +69,8 @@ of that cluster: `kubernetes.default.svc`,
 `kubernetes.default.svc.cluster.local`, or the address in the
 environment variables KUBERNETES_SERVICE_HOST and
 KUBERNETES_SERVICE_PORT.
+- `token_review_jwt_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `token_review_jwt`: the value is sent to the API but never stored in the Terraform state or plan. Requires `token_review_jwt_wo_version`, and conflicts with `token_review_jwt`. Requires Terraform 1.11 or later.
+- `token_review_jwt_wo_version` (Number) Version of `token_review_jwt_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `token_review_jwt_wo`.
 - `valid_issuers` (List of String) In Kubernetes default tokens use `kubernetes/serviceaccount`
 as issuer, however ephemeral tokens use the api-servers
 service-account-issuer setting, which is often a URL. Both

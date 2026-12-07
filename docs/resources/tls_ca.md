@@ -29,6 +29,8 @@ resource "avassa_tls_ca" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `acme` (Attributes) ACME (RFC 8555) server configuration. When enabled, ACME
 clients such as certbot, acme.sh, cert-manager, and traefik
 can enroll and renew certificates from this CA over HTTPS on
@@ -82,6 +84,8 @@ Note that the auto-renew check only runs once every 24 hours. (see [below for ne
 - `ca_chain` (String) Additional certificates needed to close the chain of trust
 between the imported ca certificate and the root (optional).
 - `ca_private_key` (String, Sensitive) Private key of provided CA certificate.
+- `ca_private_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `ca_private_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `ca_private_key_wo_version`, and conflicts with `ca_private_key`. Requires Terraform 1.11 or later.
+- `ca_private_key_wo_version` (Number) Version of `ca_private_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `ca_private_key_wo`.
 - `ca_root` (String) If the imported CA certificate is an intermediate certificate
 the root certificate may be supplied here (optional).
 - `cert_key_curve` (String) Elliptic curve used when `cert-key-type` is `ecdsa`.
@@ -151,6 +155,8 @@ With `expiry-reminders/enrolled` set, certificates issued
 through EST are tracked for expiry.  A renewal replaces the
 record for the same subject, so a reminder alert means the
 EST client has stopped renewing. (see [below for nested schema](#nestedatt--est))
+- `est_initial_enroll_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `est.initial_enroll_secret`: the value is sent to the API but never stored in the Terraform state or plan. Requires `est_initial_enroll_secret_wo_version`, and conflicts with `est.initial_enroll_secret`. Requires Terraform 1.11 or later.
+- `est_initial_enroll_secret_wo_version` (Number) Version of `est_initial_enroll_secret_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `est_initial_enroll_secret_wo`.
 - `expiry_reminders` (Attributes) Opt-in expiry reminders for certificates issued to external
 parties through the manual issue-cert action. When enabled,
 a small record is kept for each opted-in certificate and an
@@ -279,6 +285,8 @@ With `expiry-reminders/enrolled` set, certificates issued
 through SCEP are tracked for expiry.  A renewal replaces the
 record for the same subject, so a reminder alert means the
 SCEP client has stopped renewing. (see [below for nested schema](#nestedatt--scep))
+- `scep_challenge_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `scep.challenge_password`: the value is sent to the API but never stored in the Terraform state or plan. Requires `scep_challenge_password_wo_version`, and conflicts with `scep.challenge_password`. Requires Terraform 1.11 or later.
+- `scep_challenge_password_wo_version` (Number) Version of `scep_challenge_password_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `scep_challenge_password_wo`.
 - `serial_prefix` (String) Default serial number prefix. It will be used if no prefix
 is supplied in the `issue-cert` action.
 

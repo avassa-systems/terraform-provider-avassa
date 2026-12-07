@@ -28,6 +28,12 @@ type kubernetesResource struct {
 	client *clients.Client
 }
 
+type kubernetesResourceState struct {
+	kubernetesCfg
+	TokenReviewJwtWo        types.String `tfsdk:"token_review_jwt_wo"`
+	TokenReviewJwtWoVersion types.Int64  `tfsdk:"token_review_jwt_wo_version"`
+}
+
 func (r *kubernetesResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_kubernetes"
 }
@@ -52,13 +58,25 @@ func (r *kubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest,
 }
 
 func (r *kubernetesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan kubernetesCfg
+	var plan kubernetesResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToKubernetesSDK(ctx, &plan)
+	var config kubernetesResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.TokenReviewJwtWo = config.TokenReviewJwtWo
+
+	sdkPlan := plan.kubernetesCfg
+	if !plan.TokenReviewJwtWo.IsNull() {
+		sdkPlan.TokenReviewJwt = plan.TokenReviewJwtWo
+	}
+
+	obj, diags := planToKubernetesSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +98,12 @@ func (r *kubernetesResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
-	newState, stateDiags := stateFromKubernetesSDK(ctx, getResult.Kubernetes)
+	newStateBase, stateDiags := stateFromKubernetesSDK(ctx, getResult.Kubernetes)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := kubernetesResourceState{kubernetesCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -96,12 +115,17 @@ func (r *kubernetesResource) Create(ctx context.Context, req resource.CreateRequ
 		newState.DisableLocalCaJwt = plan.DisableLocalCaJwt
 	}
 	newState.ValidIssuers = plan.ValidIssuers
+	newState.TokenReviewJwtWo = types.StringNull()
+	newState.TokenReviewJwtWoVersion = plan.TokenReviewJwtWoVersion
+	if !plan.TokenReviewJwtWoVersion.IsNull() {
+		newState.TokenReviewJwt = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *kubernetesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state kubernetesCfg
+	var state kubernetesResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -118,11 +142,12 @@ func (r *kubernetesResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 
-	newState, stateDiags := stateFromKubernetesSDK(ctx, result.Kubernetes)
+	newStateBase, stateDiags := stateFromKubernetesSDK(ctx, result.Kubernetes)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := kubernetesResourceState{kubernetesCfg: newStateBase}
 
 	if state.ValidIssuers == nil {
 		newState.ValidIssuers = nil
@@ -130,18 +155,35 @@ func (r *kubernetesResource) Read(ctx context.Context, req resource.ReadRequest,
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	newState.TokenReviewJwtWo = types.StringNull()
+	newState.TokenReviewJwtWoVersion = state.TokenReviewJwtWoVersion
+	if !state.TokenReviewJwtWoVersion.IsNull() {
+		newState.TokenReviewJwt = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan kubernetesCfg
+	var plan kubernetesResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToKubernetesSDK(ctx, &plan)
+	var config kubernetesResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.TokenReviewJwtWo = config.TokenReviewJwtWo
+
+	sdkPlan := plan.kubernetesCfg
+	if !plan.TokenReviewJwtWo.IsNull() {
+		sdkPlan.TokenReviewJwt = plan.TokenReviewJwtWo
+	}
+
+	obj, diags := planToKubernetesSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -165,11 +207,12 @@ func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 
-	newState, stateDiags := stateFromKubernetesSDK(ctx, getResult.Kubernetes)
+	newStateBase, stateDiags := stateFromKubernetesSDK(ctx, getResult.Kubernetes)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := kubernetesResourceState{kubernetesCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -181,12 +224,17 @@ func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequ
 		newState.DisableLocalCaJwt = plan.DisableLocalCaJwt
 	}
 	newState.ValidIssuers = plan.ValidIssuers
+	newState.TokenReviewJwtWo = types.StringNull()
+	newState.TokenReviewJwtWoVersion = plan.TokenReviewJwtWoVersion
+	if !plan.TokenReviewJwtWoVersion.IsNull() {
+		newState.TokenReviewJwt = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *kubernetesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state kubernetesCfg
+	var state kubernetesResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

@@ -53,7 +53,7 @@ resource "avassa_entity" "example" {
 - `disabled` (Boolean) An entity can be disabled, which will disable all tokens associated
 with the entity as well.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
-- `metadata` (Map of String) Free-form key-value metadata associated with this entity.
+- `metadata` (Map of String, Sensitive) Free-form key-value metadata associated with this entity.
 Metadata is included in tokens when the entity is referenced.
 - `policies` (List of String) Policies granted to the entity. Will be added to other policies.
 
