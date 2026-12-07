@@ -1,0 +1,7 @@
+name = "terraform-provider-avassa"
+engineVersion = "v0.19.8"
+source = ".dagger"
+disableDefaultFunctionCaching = true
+
+[runtime]
+source = "go"

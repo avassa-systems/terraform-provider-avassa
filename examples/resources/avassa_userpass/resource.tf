@@ -1,11 +1,7 @@
-provider "avassa" {}
-
 resource "avassa_userpass" "example" {
-  name     = "user@example.com"
-  fullname = "Example User"
-  # password             = "SecretPassword123"
-  password_wo             = "SecretPassword123"
-  password_wo_version     = 1
+  name                    = "user@example.com"
+  fullname                = "Example User"
+  password                = var.initial_password
   password_min_length     = 12
   enforce_password_policy = true
 
@@ -17,7 +13,10 @@ resource "avassa_userpass" "example" {
 
   distribute = {
     to = "inherit"
-    # sites = ["site-1", "site-2"]
-    # deployments = ["deployment-1", "deployment-2"]
   }
+}
+
+variable "initial_password" {
+  type      = string
+  sensitive = true
 }

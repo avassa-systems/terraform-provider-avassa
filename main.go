@@ -20,7 +20,7 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/bjornin/avassa",
+		Address: "registry.terraform.io/avassa-systems/avassa",
 		Debug:   debug,
 	}
 

@@ -2,9 +2,9 @@ package acctest
 
 import (
 	"os"
+	"strings"
 	"testing"
 
-	"github.com/avassa-systems/terraform-provider-avassa/avassaapi"
 	providerpkg "github.com/avassa-systems/terraform-provider-avassa/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
@@ -21,7 +21,15 @@ func PreCheck(t *testing.T) {
 		t.Skip("TF_ACC must be set for acceptance tests")
 	}
 
-	if !avassaapi.HasCredentialsInEnv() {
+	if !hasCredentialsInEnv() {
 		t.Skip("Either AVASSA_PROFILE or both AVASSA_API_URL and AVASSA_AUTH_TOKEN must be set for acceptance tests")
 	}
+}
+
+func hasCredentialsInEnv() bool {
+	if strings.TrimSpace(os.Getenv("AVASSA_PROFILE")) != "" {
+		return true
+	}
+	return strings.TrimSpace(os.Getenv("AVASSA_API_URL")) != "" &&
+		strings.TrimSpace(os.Getenv("AVASSA_AUTH_TOKEN")) != ""
 }

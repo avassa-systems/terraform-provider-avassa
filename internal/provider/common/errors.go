@@ -5,16 +5,21 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/avassa-systems/terraform-provider-avassa/avassaapi"
+	avassasdk "github.com/avassa-systems/avassa-go-sdk"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 )
+
+func IsETagMismatch(err error) bool {
+	var apiErr *avassasdk.APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusPreconditionFailed
+}
 
 func AppendAPIError(diags *diag.Diagnostics, err error) {
 	if err == nil || diags == nil {
 		return
 	}
 
-	var apiErr *avassaapi.APIError
+	var apiErr *avassasdk.APIError
 	if errors.As(err, &apiErr) {
 		if apiErr.StatusCode == http.StatusPreconditionFailed {
 			diags.AddError(
@@ -24,28 +29,17 @@ func AppendAPIError(diags *diag.Diagnostics, err error) {
 		} else {
 			diags.AddError(
 				"Avassa API error",
-				fmt.Sprintf("Request %s %s failed: %s", apiErr.Method, apiErr.Endpoint, apiErr.Message),
+				fmt.Sprintf("Request %s %s failed (HTTP %d): %s", apiErr.Method, apiErr.Endpoint, apiErr.StatusCode, apiErr.Message),
 			)
 		}
 		return
 	}
 
-	var requestErr *avassaapi.RequestError
+	var requestErr *avassasdk.RequestError
 	if errors.As(err, &requestErr) {
 		diags.AddError("API request failed", requestErr.Error())
 		return
 	}
 
 	diags.AddError("API request failed", err.Error())
-}
-
-func MissingClientError(diags *diag.Diagnostics, resourceOrDataSourceType string) {
-	diags.AddError(
-		"Provider not configured",
-		fmt.Sprintf("The Avassa provider client is not configured. Configure the provider before applying to %s.", resourceOrDataSourceType),
-	)
-}
-
-func AppendDiagnostics(diags *diag.Diagnostics, others diag.Diagnostics) {
-	diags.Append(others...)
 }

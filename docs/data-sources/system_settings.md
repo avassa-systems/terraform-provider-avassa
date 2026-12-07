@@ -3,20 +3,20 @@
 page_title: "avassa_system_settings Data Source - avassa"
 subcategory: ""
 description: |-
-  Data source for Avassa system settings.
+  Settings related to the system.
 ---
 
 # avassa_system_settings (Data Source)
 
-Data source for Avassa system settings.
+Settings related to the system.
 
 ## Example Usage
 
 ```terraform
 data "avassa_system_settings" "example" {}
 
-output "system_settings_resource_profile" {
-  value = data.avassa_system_settings.example.resource_profile
+output "system_volumes" {
+  value = data.avassa_system_settings.example.resource_defaults.system_volumes
 }
 ```
 
@@ -25,40 +25,324 @@ output "system_settings_resource_profile" {
 
 ### Read-Only
 
-- `device_labels` (Attributes List) Device labels exposed to applications. (see [below for nested schema](#nestedatt--device_labels))
-- `gpu_labels` (Attributes List) GPU labels exposed to applications. (see [below for nested schema](#nestedatt--gpu_labels))
-- `resource_profile` (String) Resource profile applied across all sites.
-- `sites_application_owner_location_resolution` (Number) Number of decimals exposed in site coordinates to application owners.
-- `sites_disconnected_grace_period` (String) Maximum duration a site may stay offline (for example 90d).
-- `sites_location_persist_interval` (String) Minimum interval for persisting site locations at the control tower.
-- `sites_location_publish_interval` (String) Minimum interval between site location updates.
-- `system_volumes` (Attributes List) System volumes available to containers. (see [below for nested schema](#nestedatt--system_volumes))
+- `resource_defaults` (Attributes) Top level system resource defaults used for all hosts in all
+sites. These default values may be overridden by system
+resource profiles configured on specific sites or specific
+hosts. (see [below for nested schema](#nestedatt--resource_defaults))
+- `site_defaults` (Attributes) Top level system site defaults used for all hosts in all
+sites. These default values may be overridden by system site
+configuration or system site profiles configured on specific
+sites. (see [below for nested schema](#nestedatt--site_defaults))
+- `sites` (Attributes) sites (see [below for nested schema](#nestedatt--sites))
 
-<a id="nestedatt--device_labels"></a>
-### Nested Schema for `device_labels`
-
-Read-Only:
-
-- `label` (String) Device label name.
-- `udev_patterns` (List of String) Udev match patterns (== or !=).
-
-
-<a id="nestedatt--gpu_labels"></a>
-### Nested Schema for `gpu_labels`
+<a id="nestedatt--resource_defaults"></a>
+### Nested Schema for `resource_defaults`
 
 Read-Only:
 
-- `all` (Boolean) Select all GPUs on each host when true.
-- `gpu_patterns` (List of String) GPU match expressions.
-- `label` (String) GPU label name.
-- `max_number_gpus` (Number) Maximum GPUs per container under this label.
+- `container_storage` (Attributes) Container storage allocation limits for hosts. Used by site
+providers to control container storage. (see [below for nested schema](#nestedatt--resource_defaults--container_storage))
+- `cpus` (Attributes) CPU allocation limits for hosts. Used by site providers to control CPU resources. (see [below for nested schema](#nestedatt--resource_defaults--cpus))
+- `device_labels` (Attributes List) device labels (see [below for nested schema](#nestedatt--resource_defaults--device_labels))
+- `gpu_labels` (Attributes List) gpu labels (see [below for nested schema](#nestedatt--resource_defaults--gpu_labels))
+- `memory` (Attributes) Memory allocation limits for hosts. Used by site providers to control memory resources. (see [below for nested schema](#nestedatt--resource_defaults--memory))
+- `system_volumes` (Attributes List) system volumes (see [below for nested schema](#nestedatt--resource_defaults--system_volumes))
 
-
-<a id="nestedatt--system_volumes"></a>
-### Nested Schema for `system_volumes`
+<a id="nestedatt--resource_defaults--container_storage"></a>
+### Nested Schema for `resource_defaults.container_storage`
 
 Read-Only:
 
-- `mode` (String) Mount mode (read-only or read-write).
-- `name` (String) Unique volume identifier.
-- `path` (String) Absolute host filesystem path to expose.
+- `container_layer_storage_limit` (String) The total amount of disk space on this host available for
+storing container layers (excluding image layers). If this parameter
+is not set, the whole partition where docker stores container layers
+(e.g. /var/lib/docker/overlay2) will be available for this purpose.
+
+
+<a id="nestedatt--resource_defaults--cpus"></a>
+### Nested Schema for `resource_defaults.cpus`
+
+Read-Only:
+
+- `cpus_limit` (Number) The total number of CPUs on this host available for applications.
+If this parameter is not set, all CPUs on the host be available to
+applications.
+
+
+<a id="nestedatt--resource_defaults--device_labels"></a>
+### Nested Schema for `resource_defaults.device_labels`
+
+Read-Only:
+
+- `label` (String) label
+- `udev_patterns` (List of String) udev patterns
+
+
+<a id="nestedatt--resource_defaults--gpu_labels"></a>
+### Nested Schema for `resource_defaults.gpu_labels`
+
+Read-Only:
+
+- `all` (Boolean) Select all available GPUs on each host.
+- `gpu_patterns` (List of String) Select all matching GPUs on each host. If multiple patterns are
+given, then the GPUs matching at least one pattern is selected.
+- `label` (String) label
+- `max_number_gpus` (Number) The maximum number of GPUs per container allowed to be mounted under
+this label. If this label matches more GPUs, then only this number of
+them are mounted unless further restricted by the application
+specification. If multiple labels are given, then the total number of
+GPUs mounted by the container can be greater than this number, however
+the GPUs referenced by multiple labels count toward each label's
+limit.
+
+
+<a id="nestedatt--resource_defaults--memory"></a>
+### Nested Schema for `resource_defaults.memory`
+
+Read-Only:
+
+- `memory_limit` (String) The total amount of memory on this host available for
+applications. If this parameter is not set, all memory on
+the host will be available to applications.
+
+
+<a id="nestedatt--resource_defaults--system_volumes"></a>
+### Nested Schema for `resource_defaults.system_volumes`
+
+Read-Only:
+
+- `mode` (String) Indicates whether the volume can be mounted read-write or read-only.
+- `name` (String) An arbitrary name for the volume. Some names are defined by system,
+namely:
+  - `systemd-socket` - mapped to `/var/run/dbus/system_bus_socket`
+    path.
+
+The system-defined names are provided for convenience only, it is
+allowed to redefine them. The user definition takes precedence.
+- `path` (String) Path to file (or a special file) in the host's filesystem to be
+exposed to containers in the form of a system volume. A system
+volume is a bind mount from the default mount namespace to the
+container's mount namespace. In order to get access to a system
+volume it must be explicitly allowed in both the tenant's resource
+profile and site resource profile.
+
+
+
+<a id="nestedatt--site_defaults"></a>
+### Nested Schema for `site_defaults`
+
+Read-Only:
+
+- `allow_local_unseal` (Boolean) Setting this to 'true' allows a site to automatically unseal
+as soon as a majority of nodes in the local cluster is
+present.  It does not require connectivity to the
+control-tower in order to unseal.
+
+It should only be used when no sensitive data is stored at
+sites since it becomes more susceptible to intrusion through
+physical access.  For sites with only one host, a stolen host
+will be able to unseal the crypto state without accessing the
+control tower and cannot be blocked from doing so. This
+option should be used with some care.  Allowing local-unseal
+on one site will potentially expose the communication to
+other sites as well since the same crypto keys are used to
+communicate updates. All keys should be rotated if a breach
+is suspected.
+- `allow_single_controller` (Boolean) Setting this to 'true' allows a site to unseal with just a
+single controller present.  This setting only affects sites
+with 2 or 3 controllers.
+
+When this parameter is 'true', to avoid split-brain issues,
+the parent site is used as a tie breaker if the controllers
+cannot talk to each other, but they can talk to the parent
+site.  If they can't reach the parent site, an administrator
+can use the command `supd force-single-controller` to manually
+force one host to be the single controller.
+- `application_upgrade_windows` (Attributes List) application upgrade windows (see [below for nested schema](#nestedatt--site_defaults--application_upgrade_windows))
+- `ingress_allocation_method` (String) ingress allocation method
+- `ingress_dhcp_client_fqdn_option` (Attributes) ingress dhcp client fqdn option (see [below for nested schema](#nestedatt--site_defaults--ingress_dhcp_client_fqdn_option))
+- `os_upgrade_windows` (Attributes List) os upgrade windows (see [below for nested schema](#nestedatt--site_defaults--os_upgrade_windows))
+- `parent_cluster_address` (Attributes) The address an edge site uses to connect to its parent site,
+overriding the parent site's `inter-cluster-address`. Only
+applies to edge sites.
+
+The container is inherited as a whole, not field by field: a
+`parent-cluster-address` configured on the site replaces the
+one in its site profile, which in turn replaces the one in the
+site defaults. (see [below for nested schema](#nestedatt--site_defaults--parent_cluster_address))
+- `protect_with_tpm` (String) Controls whether TPM or HSM is used to protect the sealkey.
+- `supd_upgrade_windows` (Attributes List) supd upgrade windows (see [below for nested schema](#nestedatt--site_defaults--supd_upgrade_windows))
+- `sync_time` (Boolean) When set to 'true', all hosts in the site will attempt to keep
+their system clocks synchronized with the Control Tower instance,
+but only when Chrony is not already synchronized with another
+reliable source.
+
+This requires that the Chrony time synchronization service is
+installed and running on the hosts. The Chrony daemon must be
+configured to accept external clock updates on the socket
+tsq.sock. Ensure that the Chrony configuration contains:
+
+   refclock SOCK /run/chrony/tsq.sock refid TSQ
+
+With synchronization enabled, each host will periodically
+check (every 30 minutes) the status of the local Chrony
+daemon. If Chrony reports that it is not synchronized with
+any other source, the host will query the Control Tower for
+the current time and provide the retrieved value as an
+external reference to Chrony, which then adjusts the system
+clock accordingly.
+- `when_disconnected` (String) when disconnected
+
+<a id="nestedatt--site_defaults--application_upgrade_windows"></a>
+### Nested Schema for `site_defaults.application_upgrade_windows`
+
+Read-Only:
+
+- `days_of_week` (Set of String) Indicates days of the week the maintenance windows is active.
+- `duration` (String) The length of the maintenance window which starts at `start-time`.
+The minimum length is 2 hours. Within maintenance window the
+system will start an upgrade only if there is at least 2 hours until
+the end of the maintenance window, in order to make sure there is
+enough time for the upgrade to complete.
+- `start_time` (String) Indicates time of the day the maintenance window starts.
+- `timezone` (String) Indicates the time zone for the `start-time`:
+  - `UTC` means the time is expressed in Coordinated Universal Time
+  - `site-local` means the local OS clock is consulted. This only
+    makes sense when all of the hosts within the site are configured
+    to use the same time zone, otherwise one of the will be
+    chosen randomly.
+
+
+<a id="nestedatt--site_defaults--ingress_dhcp_client_fqdn_option"></a>
+### Nested Schema for `site_defaults.ingress_dhcp_client_fqdn_option`
+
+Read-Only:
+
+- `enabled` (Boolean) Send DHCP option 81 (FQDN) according to RFC 4702 when requesting
+an ingress address via DHCP. Enabled by default.
+
+When the `domain-suffix` parameter is not configured for this site,
+then the FQDN option included in the request is of the following
+form: `service-instance.application.tenant` and is sent as a partial
+name so that the server appends its own DNS zone to this name.
+
+When `domain-suffix` is configured to a non-empty value the FQDN
+part that is included in the request is of the following form:
+`service-instance.application.tenant.domain-suffix` and is sent as
+a fully qualified domain name.
+- `legacy_encoding` (Boolean) Use deprecated ASCII encoding when sending DHCP FQDN. This parameter
+is useful when the DHCP server does not implement RFC 4702, but
+implements draft-ietf-dhc-fqdn-option-02.
+
+
+<a id="nestedatt--site_defaults--os_upgrade_windows"></a>
+### Nested Schema for `site_defaults.os_upgrade_windows`
+
+Read-Only:
+
+- `days_of_week` (Set of String) Indicates days of the week the maintenance windows is active.
+- `duration` (String) The length of the maintenance window which starts at `start-time`.
+The minimum length is 2 hours. Within maintenance window the
+system will start an upgrade only if there is at least 2 hours until
+the end of the maintenance window, in order to make sure there is
+enough time for the upgrade to complete.
+- `start_time` (String) Indicates time of the day the maintenance window starts.
+- `timezone` (String) Indicates the time zone for the `start-time`:
+  - `UTC` means the time is expressed in Coordinated Universal Time
+  - `site-local` means the local OS clock is consulted. This only
+    makes sense when all of the hosts within the site are configured
+    to use the same time zone, otherwise one of the will be
+    chosen randomly.
+
+
+<a id="nestedatt--site_defaults--parent_cluster_address"></a>
+### Nested Schema for `site_defaults.parent_cluster_address`
+
+Read-Only:
+
+- `ca_cert` (String) In the rare case that a site needs additional CA cert(s) to
+validate the parents address it can be added here.
+- `dnsname` (String) dnsname
+- `ip` (List of String) ip
+
+
+<a id="nestedatt--site_defaults--supd_upgrade_windows"></a>
+### Nested Schema for `site_defaults.supd_upgrade_windows`
+
+Read-Only:
+
+- `days_of_week` (Set of String) Indicates days of the week the maintenance windows is active.
+- `duration` (String) The length of the maintenance window which starts at `start-time`.
+The minimum length is 2 hours. Within maintenance window the
+system will start an upgrade only if there is at least 2 hours until
+the end of the maintenance window, in order to make sure there is
+enough time for the upgrade to complete.
+- `start_time` (String) Indicates time of the day the maintenance window starts.
+- `timezone` (String) Indicates the time zone for the `start-time`:
+  - `UTC` means the time is expressed in Coordinated Universal Time
+  - `site-local` means the local OS clock is consulted. This only
+    makes sense when all of the hosts within the site are configured
+    to use the same time zone, otherwise one of the will be
+    chosen randomly.
+
+
+
+<a id="nestedatt--sites"></a>
+### Nested Schema for `sites`
+
+Read-Only:
+
+- `application_owner_location_resolution` (Number) The number of decimals in latitude and longitude values
+of sites displayed to application owners.  This can be used
+to hide the exact location of a site for application owners.
+
+  0 is country or large region, ~100 km
+  1 is large city or district,   ~10 km
+  2 is town or village,           ~1 km
+  3 is neighborhood, street,    ~100 m
+  4 is individual street,        ~10 m
+  5 is individual trees, houses,  ~1 m
+- `audit_trail_log_max_size` (String) Maximum on-disk size for each of the strongbox audit trail
+log topics (the system:audit-trail-log and
+system:unauthenticated-audit-trail-log topics on each
+site). When the topic reaches this size the oldest entries
+are pruned. The same limit is applied across the entire
+system.
+
+This limit and `audit-trail-log-retention` are independent
+ceilings: entries are pruned whenever either the size limit
+or the retention time is reached, whichever happens first.
+- `audit_trail_log_retention` (String) Retention time for the strongbox audit trail logs
+(the system:audit-trail-log and
+system:unauthenticated-audit-trail-log topics on each
+site). When configured, audit entries older than this
+duration are pruned. The same retention is applied across
+the entire system.
+
+Retention is applied with day granularity: durations
+shorter than one day are rounded up to one day.
+
+When not configured, the audit trail logs are not pruned by
+age and instead retain the most recent entries up to the
+on-disk size limit configured by `audit-trail-log-max-size`.
+- `disconnected_grace_period` (String) Maximum time a site is expected to be off line. Certificates
+and other system resources are configured to allow at least
+this period of offline time. If a site is off line longer than
+this period it may not be able to reconnect to the control
+tower.
+- `location_persist_interval` (String) Defines the minimum interval for persistently storing site
+locations at the control tower.
+
+Note: All location updates are always stored locally and
+can be retrieved on demand by reading the system:location
+topic from the site.
+
+This setting only determines how often the control tower
+stores the location persistently to ensure data survives
+a restart.
+
+Under normal operation, the site location age at the control
+tower is primarily governed by the
+`location-publish-interval` setting.
+- `location_publish_interval` (String) Specifies the minimum interval between consecutive location
+updates sent from a site to the control tower.

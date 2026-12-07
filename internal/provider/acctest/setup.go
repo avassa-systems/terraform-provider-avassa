@@ -11,7 +11,7 @@ func AvassaClient(t testing.TB) *clients.Client {
 	t.Helper()
 
 	client, err := clients.NewClient(clients.ClientConfig{
-		// Intentionally omit BaseURL and Token so avassaapi handles credential
+		// Intentionally omit BaseURL and Token so the SDK handles credential
 		// resolution (profile first, then direct environment variables).
 		BaseURL: "",
 		Token:   "",

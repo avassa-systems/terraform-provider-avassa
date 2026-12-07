@@ -1,3 +1,67 @@
 ## 0.1.0 (Unreleased)
 
 FEATURES:
+
+- Provider configuration with `supctl` profiles or `api_url`/`auth_token`, with environment variable fallbacks.
+- Resources and data sources for the Avassa configuration API:
+  - `avassa_acme_services`
+  - `avassa_application`
+  - `avassa_application_deployment`
+  - `avassa_application_icon`
+  - `avassa_application_metadata`
+  - `avassa_approle`
+  - `avassa_assigned_site`
+  - `avassa_assigned_site_defaults`
+  - `avassa_assigned_site_profile`
+  - `avassa_assigned_site_settings`
+  - `avassa_dns`
+  - `avassa_entity`
+  - `avassa_entity_alias`
+  - `avassa_intrusion_detection`
+  - `avassa_jwt_auth`
+  - `avassa_jwt_auth_role`
+  - `avassa_jwt_issuer`
+  - `avassa_jwt_issuer_role`
+  - `avassa_kubernetes`
+  - `avassa_kubernetes_role`
+  - `avassa_log_level`
+  - `avassa_oidc_service`
+  - `avassa_oidc_service_role`
+  - `avassa_oidc_settings`
+  - `avassa_os_upgrade`
+  - `avassa_otel_log_exporter`
+  - `avassa_otel_metric_exporter`
+  - `avassa_platform_settings`
+  - `avassa_policy`
+  - `avassa_registry_settings`
+  - `avassa_remote_registry`
+  - `avassa_resource_profile`
+  - `avassa_settings`
+  - `avassa_site`
+  - `avassa_site_metadata`
+  - `avassa_site_profile`
+  - `avassa_spiffe`
+  - `avassa_spiffe_settings`
+  - `avassa_ssh_ca`
+  - `avassa_ssh_ca_role`
+  - `avassa_static_requests`
+  - `avassa_system_settings`
+  - `avassa_telemetry_settings`
+  - `avassa_tenant`
+  - `avassa_tenant_icon`
+  - `avassa_tenant_metadata`
+  - `avassa_tenant_resource_profile`
+  - `avassa_tls_ca`
+  - `avassa_tls_ca_role`
+  - `avassa_token_tenant_settings`
+  - `avassa_totp`
+  - `avassa_transform_role`
+  - `avassa_transit_key`
+  - `avassa_ui_customization`
+  - `avassa_update_settings`
+  - `avassa_userpass`
+  - `avassa_userpass_settings`
+  - `avassa_vault`
+  - `avassa_vault_secret`
+  - `avassa_volga_infra`
+  - `avassa_volga_webhook`
