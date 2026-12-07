@@ -42,6 +42,8 @@ resource "avassa_oidc_service_role" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `allowed_post_logout_redirect_uris` (List of String) List of allowed redirect URIs after logout. The list may contain
 wildcards in the host part of the URIs. For example,
 `http://*.example.com` would allow all redirect uris where the
@@ -104,6 +106,8 @@ will be this string.
   that the state has not been changed, which may be useful
   for a front-end application. The HMAC is calculated using
   sha256. Recommended key size is 256 bits (32 bytes).
+- `state_hmac_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `state_hmac_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `state_hmac_key_wo_version`, and conflicts with `state_hmac_key`. Requires Terraform 1.11 or later.
+- `state_hmac_key_wo_version` (Number) Version of `state_hmac_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `state_hmac_key_wo`.
 - `state_ttl` (String) How long an in-progress OIDC login is kept on the server
 before it is discarded. The user must complete the
 redirect-and-callback flow within this window.

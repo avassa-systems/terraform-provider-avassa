@@ -3,9 +3,13 @@
 package provider
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	eschema "github.com/hashicorp/terraform-plugin-framework/ephemeral/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int32planmodifier"
@@ -3333,6 +3337,232 @@ var otelLogExporterCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var otelLogExporterCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Exports messages from a set of Volga topics to an OpenTelemetry\ncollector as OTLP logs. Each message becomes one OTLP log record.\nRecords are collected into batches before being exported.\nA batch is exported when its number of records reaches\n`max-batch-records`, when the `max-batch-delay` timer expires, or\nwhen the batch size exceeds 3 MiB, whichever comes first.\n\nThe topics to export from are selected with `topics` and\n`topic-patterns`. For example, use `^system:container-logs:` to\nexport the logs of every container the tenant runs on the site.\n\nThe translation from volga message into OTLP log record is mostly\nautomatic with two important exceptions: the `severityText`\nand `body` fields. These are both customizable through the `body`\nand `severity-text` parameters which are configurable strings that\ncan contain variables and regular expressions that extract values\nfrom volga messages.\n\nVariables can contain values from within Volga messages or vault\nsecrets. These are defined in the `variables` list. Aside from the\n`variables` list, the entire Volga message is always available as the\nvariable `MSG`, the topic name as `TOPIC`, and the top-level fields\nof the message as `MSG_HOST`, `MSG_MTIME`, `MSG_ORIGIN`, `MSG_PAYLOAD`,\n`MSG_PRODUCER_NAME`, `MSG_REMAIN`, `MSG_SEQNO`, and `MSG_TIME`.\n\nThe following system-defined variables are also available:\n\n- SYS_DNS_ZONES\n  Available if the tenant has configured DNS zones.  This\n  is an array of the DNS zones defined for the tenant.\n  The domain of a specific named zone is accessed with\n  the syntax `${SYS_DNS_ZONES[name]}`.  A zone named `default`\n  is always available, and contains the default domain for this\n  tenant. It is accessed using `${SYS_DNS_ZONES[default]}`.\n- SYS_GLOBAL_DOMAIN\n  Contains the name of the top level domain used by all\n  sites in the environment.\n- SYS_SITE\n  Contains the name of the site where the exporter is running.\n- SYS_SITE_LABELS\n  This is an array of all labels defined on the site.\n  The value of a specific label is accessed with the\n  syntax `${SYS_SITE_LABELS[label]}`.  If the label has\n  multiple values, it expands to a comma-separated string\n  of these values.  It is an error if no label is given,\n  or if the label doesn't exist.\n- SYS_TENANT\n  Contains the name of the tenant.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+		"site_placement": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Defines which sites the configuration should be applied to.",
+			Attributes: map[string]eschema.Attribute{
+				"all_sites": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to all assigned sites.",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the listed sites.",
+				},
+				"application_deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites selected by the\nlisted application deployments.",
+				},
+				"match_site_labels": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites that match the given label match expression.",
+				},
+			},
+		},
+		"topics": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A list of Volga topics to export from.",
+		},
+		"topic_patterns": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Regular expressions used to find topics to export from.\nCan be combined with `topics`. Only one consumer is\ncreated per topic, even if multiple patterns match the\nsame topic name, or if a pattern matches a topic name\nalready listed in `topics`.",
+		},
+		"parent_topics": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A list of Control Tower topics to subscribe to. This\nsetting is ignored for exporters running in the Control\nTower.",
+		},
+		"resume": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Acknowledge exporter messages and resume from the last\nposition when reconnecting to a topic. If there are no\nacknowledged messages, `start-position` will be used\ninstead.",
+		},
+		"start_position": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "start position",
+		},
+		"match_re": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages matching all the provided\n  regular expressions",
+		},
+		"match_string": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages matching all the provided strings",
+		},
+		"no_match_re": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages not matching any of the provided\nregular expressions",
+		},
+		"no_match_string": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages not matching any of the provided\nstrings",
+		},
+		"body": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The log record body. Can contain variables, e.g.\n`${MSG_PAYLOAD}`.",
+		},
+		"trim_payload_newline": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Trim a single line terminator (`\\n` or `\\r\\n`) from the\npayload of each incoming message. Useful for topics like\ncontainer logs which typically include line terminators\nthat will not be useful for the receiver.\nThis setting is ignored for json topics.",
+		},
+		"severity_text": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The `severityText` value of the log record. Can contain\nvariables.",
+		},
+		"protocol": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "OTLP protocol used by the exporter. Note that unless\n`url` includes a port, the destination port is determined\nby the protocol as 4317 for `grpc` and 4318 for `http-json` and\n`http-protobuf`.",
+		},
+		"base_url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Base URL of the OpenTelemetry collector. Can contain\nvariables (system variables and vault secrets only).\nFor the `http-json` and `http-protobuf` protocols,\n`path` (`/v1/logs` by default) is appended\nautomatically. Use an `https` URL to export over TLS.\nIf no port is given here one is selected based on the\nchosen protocol.",
+		},
+		"path": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Path appended to `base-url` when posting logs.\nNot used when `protocol` is `grpc`.",
+		},
+		"url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The full URL of the OpenTelemetry collector, including\nthe path (typically `/v1/logs`). Can contain\nvariables (system variables and vault secrets only).\nUse an `https` URL to export over TLS. If no port is\ngiven here, one is selected based on the chosen\nprotocol.",
+		},
+		"tls_verify": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "This field can be used to disable server certificate validation\nwhen connecting to the remote endpoint. It should only be set\nto false in test setups and never in production.",
+		},
+		"ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA certificates, in PEM format, to use when validating the TLS\nconnection to the remote endpoint. Multiple certificates may be\nadded as one string.",
+		},
+		"use_root_ca_certs": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Use root CA certificate bundle when validating the certificate\nof the remote endpoint.",
+		},
+		"server_name_indication": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the URL is HTTPS, this field can be used to configure which\nname must be present in the certificate presented by the server.\nBy default, the host name from the URL is used.",
+		},
+		"max_batch_records": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Maximum number of log records to include in each export.",
+		},
+		"max_batch_delay": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Maximum number of milliseconds to hold a log record batch\nbefore exporting it.",
+		},
+		"tries": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "If an export fails, this is the number of attempts to\nmake before dropping the whole batch and moving on. 0\nmeans infinite attempts (with one caveat, see below).\nIf `resume` is true, a dropped batch is acknowledged,\nso its messages are not processed again after a restart.\n\nNote: If the collector outright rejects a batch, for\nexample with `400 Bad Request`, the batch is dropped\nregardless of what `tries` is set to since there is no\npoint in retrying it.",
+		},
+		"resource_attributes": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "A list of additional resource attributes to include\nwith each export. Entries here override the otherwise\nautomatically generated attributes.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The name of the attribute",
+					},
+					"string_value": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `stringValue`",
+					},
+					"int_value": eschema.Int64Attribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `intValue`",
+					},
+					"bool_value": eschema.BoolAttribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `boolValue`",
+					},
+				},
+			},
+		},
+		"headers": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP headers added to every POST request,\ne.g. for an Authorization bearer token. Header values can\ncontain variables, e.g. `Bearer ${TOKEN}`. For log exporters,\nonly vault secrets and system variables can be used.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header name, e.g. Authorization, X-Api-Key.",
+					},
+					"value": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header value. Can contain variables.",
+						Sensitive:           true,
+					},
+				},
+			},
+		},
+		"variables": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Variable definitions for use in fields that support\nvariables. A variable can either be a vault secret or a\nfield within a Volga message. Note that not all fields\nsupport all types of variables.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "name",
+					},
+					"value_from_vault_secret": eschema.SingleNestedAttribute{
+						Computed:            true,
+						MarkdownDescription: "The value of the variable is read from a vault secret.",
+						Attributes: map[string]eschema.Attribute{
+							"from_tenant": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The name of the tenant that owns the secret.  This parameter\nshould only be set if the secret belongs to another tenant, and the\nsecret has `allow-tenant-access` set.",
+							},
+							"vault": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Refers to a strongbox vault for this tenant. Can contain system\nvariables.",
+							},
+							"secret": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Together with `vault`, refers to a specific secret in a strongbox\nvault for this tenant. Can contain system variables.",
+							},
+							"key": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The key of the item in the `dict` in the secret. Can contain\nsystem variables.",
+							},
+						},
+					},
+					"value_from_message": eschema.SingleNestedAttribute{
+						Computed:            true,
+						MarkdownDescription: "value from message",
+						Attributes: map[string]eschema.Attribute{
+							"json_pointer": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "A JSON Pointer specifying a field in the volga message\nJSON, e.g. `/payload/my-list/3/my-value`",
+							},
+							"pattern": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "An optional regular expression used to select a\nsubstring from the string returned by `json-pointer`.\nIf the pattern contains a named capture group with\nthe name `p`, e.g. `severity: (?<p>.*)`, the captured\nstring is what will be used. If there are no matches,\nthe `default` value is used instead.",
+							},
+							"default": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Value to use if the pointer does not resolve, or if\n`pattern` does not match.",
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+}
+
 var otelMetricExporterCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Exports common metrics to a provided OpenTelemetry collector with\nminimal configuration. Choose between host-metrics and\napplication-metrics (or both).",
 	Attributes: map[string]rschema.Attribute{
@@ -3667,6 +3897,161 @@ var otelMetricExporterCfgDatasourceSchema = dschema.Schema{
 								MarkdownDescription: "Together with `vault`, refers to a specific secret in a strongbox\nvault for this tenant. Can contain system variables.",
 							},
 							"key": dschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The key of the item in the `dict` in the secret. Can contain\nsystem variables.",
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+}
+
+var otelMetricExporterCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Exports common metrics to a provided OpenTelemetry collector with\nminimal configuration. Choose between host-metrics and\napplication-metrics (or both).",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+		"site_placement": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Defines which sites the configuration should be applied to.",
+			Attributes: map[string]eschema.Attribute{
+				"all_sites": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to all assigned sites.",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the listed sites.",
+				},
+				"application_deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites selected by the\nlisted application deployments.",
+				},
+				"match_site_labels": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites that match the given label match expression.",
+				},
+			},
+		},
+		"sources": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Metric sources to forward.",
+		},
+		"protocol": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "OTLP protocol used by the exporter. Note that unless\n`url` includes a port, the destination port is determined\nby the protocol as 4317 for `grpc` and 4318 for `http-json` and\n`http-protobuf`.",
+		},
+		"base_url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Base URL of the OpenTelemetry collector. Can contain\nvariables (system variables and vault secrets only).\nFor the `http-json` and `http-protobuf` protocols,\n`path` (`/v1/metrics` by default) is appended\nautomatically. Use an `https` URL to export over TLS.\nIf no port is given here one is selected based on the\nchosen protocol.",
+		},
+		"path": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Path appended to `base-url` when posting metrics.\nNot used when `protocol` is `grpc`.",
+		},
+		"url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The full URL of the OpenTelemetry collector, including\nthe path (typically `/v1/metrics`). Can contain\nvariables (system variables and vault secrets only).\nUse an `https` URL to export over TLS. If no port is\ngiven here, one is selected based on the chosen\nprotocol.",
+		},
+		"tls_verify": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "This field can be used to disable server certificate validation\nwhen connecting to the remote endpoint. It should only be set\nto false in test setups and never in production.",
+		},
+		"ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA certificates, in PEM format, to use when validating the TLS\nconnection to the remote endpoint. Multiple certificates may be\nadded as one string.",
+		},
+		"use_root_ca_certs": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Use root CA certificate bundle when validating the certificate\nof the remote endpoint.",
+		},
+		"server_name_indication": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the URL is HTTPS, this field can be used to configure which\nname must be present in the certificate presented by the server.\nBy default, the host name from the URL is used.",
+		},
+		"tries": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "If an export fails, this is the number of attempts to\nmake before dropping a message and moving on. 0 means\ninfinite attempts. Note that the default here is 1,\nnot 0 as in the webhook and log exporters.\n\nNote: If the collector outright rejects a message, for\nexample with `400 Bad Request`, the message is dropped\nregardless of what `tries` is set to since there is no\npoint in retrying it.",
+		},
+		"resource_attributes": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "A list of additional resource attributes to include\nwith each export. Entries here override the otherwise\nautomatically generated attributes.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The name of the attribute",
+					},
+					"string_value": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `stringValue`",
+					},
+					"int_value": eschema.Int64Attribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `intValue`",
+					},
+					"bool_value": eschema.BoolAttribute{
+						Computed:            true,
+						MarkdownDescription: "An attribute of type `boolValue`",
+					},
+					"apply_to": eschema.ListAttribute{
+						ElementType:         types.StringType,
+						Computed:            true,
+						MarkdownDescription: "Only include this attribute with the specified metric\ntypes. If left empty, the attribute is applied to both\nmetric types.",
+					},
+				},
+			},
+		},
+		"headers": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP headers added to every POST request,\ne.g. for an Authorization bearer token. Header values can\ncontain variables, e.g. `Bearer ${TOKEN}`.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header name, e.g. Authorization, X-Api-Key.",
+					},
+					"value": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header value. Can contain variables.",
+						Sensitive:           true,
+					},
+				},
+			},
+		},
+		"variables": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Variable definitions for use in fields that support\nvariables. For metric exporters, only vault secret\nvariables can be defined here.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "name",
+					},
+					"value_from_vault_secret": eschema.SingleNestedAttribute{
+						Computed:            true,
+						MarkdownDescription: "The value of the variable is read from a vault secret.",
+						Attributes: map[string]eschema.Attribute{
+							"from_tenant": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The name of the tenant that owns the secret.  This parameter\nshould only be set if the secret belongs to another tenant, and the\nsecret has `allow-tenant-access` set.",
+							},
+							"vault": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Refers to a strongbox vault for this tenant. Can contain system\nvariables.",
+							},
+							"secret": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Together with `vault`, refers to a specific secret in a strongbox\nvault for this tenant. Can contain system variables.",
+							},
+							"key": eschema.StringAttribute{
 								Computed:            true,
 								MarkdownDescription: "The key of the item in the `dict` in the secret. Can contain\nsystem variables.",
 							},
@@ -4072,6 +4457,189 @@ var volgaWebhookCfgDatasourceSchema = dschema.Schema{
 								MarkdownDescription: "An optional regular expression used to select a\nsubstring from the string returned by `json-pointer`.\nIf the pattern contains a named capture group with\nthe name `p`, e.g. `severity: (?<p>.*)`, the captured\nstring is what will be used. If there are no matches,\nthe `default` value is used instead.",
 							},
 							"default": dschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Value to use if the pointer does not resolve, or if\n`pattern` does not match.",
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+}
+
+var volgaWebhookCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Webhook exporter for Volga topics. By configuring a webhook\nexporter, messages from a set of specified Volga topics can\nbe forwarded to a webhook URL.\nA webhook is specified by `url`, `data`, and optionally\n`headers`. These fields can all contain variables.\nVariables can contain values from within Volga messages or\nvault secrets. These are defined in the `variables` list.\nAside from the `variables` list, the entire Volga message\nis always available as the variable `MSG`, the topic name\nas `TOPIC`, and the top-level fields of the message as\n`MSG_HOST`, `MSG_MTIME`, `MSG_ORIGIN`, `MSG_PAYLOAD`,\n`MSG_PRODUCER_NAME`, `MSG_REMAIN`, `MSG_SEQNO`, and `MSG_TIME`.\n\nThe following system-defined variables are also available:\n\n- SYS_DNS_ZONES\n  Available if the tenant has configured DNS zones.  This\n  is an array of the DNS zones defined for the tenant.\n  The domain of a specific named zone is accessed with\n  the syntax `${SYS_DNS_ZONES[name]}`.  A zone named `default`\n  is always available, and contains the default domain for this\n  tenant. It is accessed using `${SYS_DNS_ZONES[default]}`.\n- SYS_GLOBAL_DOMAIN\n  Contains the name of the top level domain used by all\n  sites in the environment.\n- SYS_SITE\n  Contains the name of the site where the webhook is running.\n- SYS_SITE_LABELS\n  This is an array of all labels defined on the site.\n  The value of a specific label is accessed with the\n  syntax `${SYS_SITE_LABELS[label]}`.  If the label has\n  multiple values, it expands to a comma-separated string\n  of these values.  It is an error if no label is given,\n  or if the label doesn't exist.\n- SYS_TENANT\n  Contains the name of the tenant.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+		"topic": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "A single Volga topic to subscribe to. Deprecated. A value\ngiven here will simply be added to the `topics` list\ninternally. Use `topics` or `topic-patterns` instead.",
+			DeprecationMessage:  "Replaced by topics",
+		},
+		"topics": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A list of Volga topics to subscribe to.",
+		},
+		"topic_patterns": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Regular expressions used to find topics to subscribe to.\nCan be combined with `topics`. Only one subscriber will\nbe created per topic, even if multiple patterns match the\nsame topic name, or if a pattern matches a topic name\nalready listed in `topics`.",
+		},
+		"parent_topics": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A list of Control Tower topics to subscribe to. This\nsetting is ignored for exporters running in the Control\nTower.",
+		},
+		"site_placement": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Defines which sites the configuration should be applied to.",
+			Attributes: map[string]eschema.Attribute{
+				"all_sites": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to all assigned sites.",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the listed sites.",
+				},
+				"application_deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites selected by the\nlisted application deployments.",
+				},
+				"match_site_labels": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Apply the configuration to the sites that match the given label match expression.",
+				},
+			},
+		},
+		"resume": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Acknowledge exporter messages and resume from the last\nposition when reconnecting to a topic. If there are no\nacknowledged messages, `start-position` will be used\ninstead.",
+		},
+		"start_position": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "start position",
+		},
+		"match_re": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages matching all the provided\n  regular expressions",
+		},
+		"match_string": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages matching all the provided strings",
+		},
+		"no_match_re": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages not matching any of the provided\nregular expressions",
+		},
+		"no_match_string": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Only include messages not matching any of the provided\nstrings",
+		},
+		"url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The webhook URL to post data to. Can contain variables.\nIf variables are used, the URL is evaluated for each\narriving message. If a particular message results in an\ninvalid URL, no POST will be attempted and the message\nwill simply be ignored.\n\nThe URL is recorded in the audit trail log when the\nwebhook is configured. If it holds a secret, such as a\ntoken in its path, take the secret from a vault with\na variable, e.g. `https://hooks.example.com/${TOKEN}`.",
+		},
+		"tls_verify": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "This field can be used to disable server certificate validation\nwhen connecting to the remote endpoint. It should only be set\nto false in test setups and never in production.",
+		},
+		"ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA certificates, in PEM format, to use when validating the TLS\nconnection to the remote endpoint. Multiple certificates may be\nadded as one string.",
+		},
+		"use_root_ca_certs": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Use root CA certificate bundle when validating the certificate\nof the remote endpoint.",
+		},
+		"server_name_indication": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the URL is HTTPS, this field can be used to configure which\nname must be present in the certificate presented by the server.\nBy default, the host name from the URL is used.",
+		},
+		"tries": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "If a POST request fails, this is the number of attempts\nto make before dropping a message and moving on to the\nnext. The default value of 0 means infinite attempts\nand will stall the exporter until delivery succeeds.",
+		},
+		"data": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The POST data. Can contain variables, e.g. `Hello\n${name}!`.",
+		},
+		"data_format": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Format of POST data. If set to `json`, all variable contents\nwill be escaped as JSON strings when evaluating `data`. In\ngeneral, this should always be set to `json` if your `data` is\na JSON object.",
+		},
+		"headers": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP headers added to every POST request,\ne.g. for an Authorization bearer token. Header values can\ncontain variables, e.g. `Bearer ${TOKEN}`.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header name, e.g. Authorization, X-Api-Key.",
+					},
+					"value": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The header value. Can contain variables.",
+						Sensitive:           true,
+					},
+				},
+			},
+		},
+		"variables": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Variable definitions for use in fields that support\nvariables. A variable can either be a vault secret or a\nfield within a Volga message. Note that not all fields\nsupport all types of variables.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"name": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "name",
+					},
+					"value_from_vault_secret": eschema.SingleNestedAttribute{
+						Computed:            true,
+						MarkdownDescription: "The value of the variable is read from a vault secret.",
+						Attributes: map[string]eschema.Attribute{
+							"from_tenant": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The name of the tenant that owns the secret.  This parameter\nshould only be set if the secret belongs to another tenant, and the\nsecret has `allow-tenant-access` set.",
+							},
+							"vault": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Refers to a strongbox vault for this tenant. Can contain system\nvariables.",
+							},
+							"secret": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Together with `vault`, refers to a specific secret in a strongbox\nvault for this tenant. Can contain system variables.",
+							},
+							"key": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The key of the item in the `dict` in the secret. Can contain\nsystem variables.",
+							},
+						},
+					},
+					"value_from_message": eschema.SingleNestedAttribute{
+						Computed:            true,
+						MarkdownDescription: "value from message",
+						Attributes: map[string]eschema.Attribute{
+							"json_pointer": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "A JSON Pointer specifying a field in the volga message\nJSON, e.g. `/payload/my-list/3/my-value`",
+							},
+							"pattern": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "An optional regular expression used to select a\nsubstring from the string returned by `json-pointer`.\nIf the pattern contains a named capture group with\nthe name `p`, e.g. `severity: (?<p>.*)`, the captured\nstring is what will be used. If there are no matches,\nthe `default` value is used instead.",
+							},
+							"default": eschema.StringAttribute{
 								Computed:            true,
 								MarkdownDescription: "Value to use if the pointer does not resolve, or if\n`pattern` does not match.",
 							},
@@ -12937,6 +13505,9 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "Private key of provided CA certificate.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("ca_private_key_wo")),
+			},
 		},
 		"ca_root": rschema.StringAttribute{
 			Optional:            true,
@@ -12958,6 +13529,9 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "Pre-shared challenge password that enrolling clients must include\nin their PKCS#10 CSR (pkcs-9 challengePassword attribute,\nOID 1.2.840.113549.1.9.7). Required when SCEP is enabled.",
 					Sensitive:           true,
+					Validators: []validator.String{
+						stringvalidator.ConflictsWith(path.MatchRoot("scep_challenge_password_wo")),
+					},
 				},
 				"allowed_domains": rschema.ListAttribute{
 					ElementType:         types.StringType,
@@ -12998,6 +13572,9 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "Shared secret a device presents using HTTP Basic authentication\nover TLS to authenticate its first certificate request\n(`simpleenroll`), before it holds a certificate issued by this\nCA. The username is ignored; only the password is checked.\n\nFor a fleet of devices, prefer `initial-enroll-trust-ca` so\neach device authenticates with its own identity rather than\na secret shared across the fleet.\n\nAt least one of `initial-enroll-secret` and\n`initial-enroll-trust-ca` must be set when EST is enabled; if\nboth are set, either one authenticates an initial enrollment\n(RFC 7030 section 3.2.3).",
 					Sensitive:           true,
+					Validators: []validator.String{
+						stringvalidator.ConflictsWith(path.MatchRoot("est_initial_enroll_secret_wo")),
+					},
 				},
 				"initial_enroll_trust_ca": rschema.StringAttribute{
 					Optional:            true,
@@ -13203,6 +13780,54 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "The oldest version to include when requesting ca certificates\nfor this CA. Expired certificates will never be included in\nthe CA certificate bundle.",
 			PlanModifiers: []planmodifier.Int64{
 				int64planmodifier.UseStateForUnknown(),
+			},
+		},
+		"ca_private_key_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `ca_private_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `ca_private_key_wo_version`, and conflicts with `ca_private_key`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("ca_private_key_wo_version")),
+			},
+		},
+		"ca_private_key_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `ca_private_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `ca_private_key_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("ca_private_key_wo")),
+			},
+		},
+		"scep_challenge_password_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `scep.challenge_password`: the value is sent to the API but never stored in the Terraform state or plan. Requires `scep_challenge_password_wo_version`, and conflicts with `scep.challenge_password`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("scep_challenge_password_wo_version"), path.MatchRoot("scep")),
+			},
+		},
+		"scep_challenge_password_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `scep_challenge_password_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `scep_challenge_password_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("scep_challenge_password_wo")),
+			},
+		},
+		"est_initial_enroll_secret_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `est.initial_enroll_secret`: the value is sent to the API but never stored in the Terraform state or plan. Requires `est_initial_enroll_secret_wo_version`, and conflicts with `est.initial_enroll_secret`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("est_initial_enroll_secret_wo_version"), path.MatchRoot("est")),
+			},
+		},
+		"est_initial_enroll_secret_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `est_initial_enroll_secret_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `est_initial_enroll_secret_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("est_initial_enroll_secret_wo")),
 			},
 		},
 	},
@@ -13593,6 +14218,391 @@ var tlsCaCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var tlsCaCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "TLS Certificate Authorities. Each entry holds the CA\ncertificate, private key material, and issuing roles.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this TLS CA within the tenant.",
+		},
+		"pathlen_constraint": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "If configured, set the pathlen option extension in the\ncertificates. The pathlen extension controls the maximum\nlength of chain certificates that may occur from a root\ncertificates.",
+		},
+		"ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "TTL of the generated ca certificate. It is used when\ngenerating ca certificates. Note that it does not makes sense\nwith a TTL shorter than 24h for CAs that are auto-renew:ed since\nthe auto-renew logic only runs once every 24 hours.",
+		},
+		"cert_key_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Key type of the generated CA certificate.\n\nChanging the key type of an existing CA generates a new CA\nversion with the new key type; existing versions are kept\nand certificates issued by them remain valid. The new\nversion starts issuing once it becomes the active version\n(see active-version and auto-renew). Automatic renewal\nalways preserves the key type of the version it renews, so\na key-type change only ever happens through an explicit\nconfiguration change.",
+		},
+		"cert_key_curve": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Elliptic curve used when `cert-key-type` is `ecdsa`.",
+		},
+		"cert_key_size": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Key size in bits used when `cert-key-type` is `rsa`.",
+		},
+		"key_store": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Hold the CA private key in an external key store instead of\nin strongbox. The key pair is created inside the key store\nwhen the CA is set up, only a key reference is kept in the\nCA state, and all signing (certificate issuance, CRLs) is\ndelegated to the key store.\n\nDistribution of a key-store CA is cert-only: sites receive\nthe certificate, chain and revocations but never the key\nreference. Issue intermediate CAs from it for site-side\nissuance.",
+			Attributes: map[string]eschema.Attribute{
+				"max_signatures_per_minute": eschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Raise a key-store-anomaly alert when the key signs more\noften than this, measured over a five minute window. A\nroot CA signs only intermediates and CRLs, so sustained\nsigning means the key is used for something else. Raise\nit for a key store CA that issues end entity\ncertificates directly, or set it to 0 to disable the\ncheck.",
+				},
+				"aws_kms": eschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "An asymmetric AWS KMS key. Signing is performed with\nthe KMS Sign API; the Control Tower authenticates\nwith the credentials given below. Supported key\ntypes: ecdsa (P-256/384/521) and rsa. Only a top\nsite provider can create or rotate such a CA.",
+					Attributes: map[string]eschema.Attribute{
+						"region": eschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "AWS region of the KMS key.",
+						},
+						"credentials": eschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "credentials",
+						},
+						"endpoint": eschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Override the KMS endpoint host, e.g. a VPC\nendpoint.",
+						},
+						"key_id": eschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Adopt an existing KMS key (id or ARN) instead of\ncreating a new one. The key must be an asymmetric\nSIGN_VERIFY key matching cert-key-type.",
+						},
+					},
+				},
+			},
+		},
+		"kem_groups": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API and EST endpoints, applied to the\nrunning listeners within about a minute of the change\n(no restart needed, existing connections unaffected).\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
+		},
+		"subject": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Common Name (CN) field of the CA certificate subject.",
+		},
+		"subject_country": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "ISO 3166-1 alpha-2 country code for the CA certificate subject.",
+		},
+		"subject_state": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "State or province name for the CA certificate subject.",
+		},
+		"subject_org": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Organization name for the CA certificate subject.",
+		},
+		"subject_org_unit": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Organizational unit name for the CA certificate subject.",
+		},
+		"subject_city": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Locality (city) name for the CA certificate subject.",
+		},
+		"subject_email": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Email address for the CA certificate subject.",
+		},
+		"subject_serial_number": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Serial number for the CA certificate subject.",
+		},
+		"subject_street": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Street address for the CA certificate subject.",
+		},
+		"subject_postal_code": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Postal code for the CA certificate subject.",
+		},
+		"subject_domain_component": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Domain component for the CA certificate subject.",
+		},
+		"crl_dist_urls": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "URL of a CRL distribution point where the Certificate\nRevocation List for this CA can be retrieved (RFC 5280).\nEach URL is added to the CRL Distribution Points extension\nof certificates issued by this CA (RFC 5280,\nsection 4.2.1.13), so that relying parties can fetch the\nCRL and determine whether a certificate has been revoked.\nMultiple URLs may be configured; each is emitted as a\nseparate DistributionPoint and a client may try them in\norder. URLs typically use the http:// or https:// scheme\nand point to a CRL published by this strongbox instance or\nby an external service.\n\nIf this leaf-list is left empty, strongbox populates it\nwith default URLs that point at its own built-in CRL\nendpoint (reachable at the control-tower API address, at\napi.internal on the CRL port (4664), and over HTTPS on\nthe REST API port 4646). The current defaults are exposed\nread-only in `default-crl-dist-urls`; inspect that\nleaf-list to see the full path strongbox generates, then\nconfigure this leaf-list when relying parties reach\nstrongbox through a different hostname, load balancer, or\nexternal CRL mirror.\n\nURL values may reference the following variables, which\nare expanded when a certificate is issued:\n\n  - SYS_TENANT_UUID\n    The tenant UUID.\n  - SYS_CA_NAME\n    The name of the CA issuing the certificate.\n  - SYS_CA_VERSION\n    The version of the CA issuing the certificate. The\n    version rotates when the CA is renewed, so embedding\n    it in the URL lets each CA version publish its CRL at\n    a distinct path.\n\nVariables are written using shell-style `${NAME}` syntax.\nFor example:\n\nhttp://example.com/crl/${SYS_TENANT_UUID}/${SYS_CA_NAME}/${SYS_CA_VERSION}",
+		},
+		"ocsp_responder_urls": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "URL of an OCSP responder that relying parties can query to\ncheck the revocation status of certificates issued by this\nCA (RFC 6960). Each URL is added to the Authority\nInformation Access (AIA) extension of issued certificates,\nusing the id-ad-ocsp access method (RFC 5280,\nsection 4.2.2.1). Multiple URLs may be configured; each is\nemitted as a separate AIA access description and a client\nmay try them in order. URLs typically use the http:// or\nhttps:// scheme and point to an OCSP service hosted by\nthis strongbox instance or by an external responder.\n\nIf this leaf-list is left empty, strongbox populates it\nwith default URLs that point at its own built-in OCSP\nresponder (reachable at the control-tower API address, at\napi.internal on the CRL port (4664), and over HTTPS on\nthe REST API port 4646). The current defaults are exposed\nread-only in `default-ocsp-responder-urls`; inspect that\nleaf-list to see the full path strongbox generates, then\nconfigure this leaf-list when relying parties reach\nstrongbox through a different hostname, load balancer, or\nexternal OCSP responder.\n\nURL values may reference the following variables, which\nare expanded when a certificate is issued:\n\n  - SYS_TENANT_UUID\n    The tenant UUID.\n  - SYS_CA_NAME\n    The name of the CA issuing the certificate.\n  - SYS_CA_VERSION\n    The version of the CA issuing the certificate. The\n    default OCSP path does not include the CA version\n    because a single responder endpoint can answer for\n    every CA version (the OCSP request itself identifies\n    which CA version issued the certificate). Include\n    SYS_CA_VERSION only if a deployment routes OCSP\n    traffic to per-version responders.\n\nVariables are written using shell-style `${NAME}` syntax.\nFor example:\n\nhttp://example.com/ocsp/${SYS_TENANT_UUID}/${SYS_CA_NAME}",
+		},
+		"issuing_ca": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If this CA cert should be an intermediate cert then\nan issuing-ca should be specified. The issuing-ca must\nbe a name of an existing CA that can issue a CA certificate.",
+		},
+		"digest": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Hash algorithm used when self-signing the CA certificate.",
+		},
+		"import_ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If an existing CA certificate should be used, it is supplied\nin this parameter. A generated certificate is displayed as\nthis parameter when the CA is shown.",
+		},
+		"ca_private_key": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Private key of provided CA certificate.",
+			Sensitive:           true,
+		},
+		"ca_root": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the imported CA certificate is an intermediate certificate\nthe root certificate may be supplied here (optional).",
+		},
+		"ca_chain": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Additional certificates needed to close the chain of trust\nbetween the imported ca certificate and the root (optional).",
+		},
+		"scep": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "SCEP (Simple Certificate Enrollment Protocol, RFC 8894) server\nconfiguration. When enabled, devices can enroll certificates\nusing the SCEP protocol at:\n\n  http://<host>:4664/scep/<tenant-uuid>/<ca>\n  https://<host>:4665/scep/<tenant-uuid>/<ca>\n\nSCEP requires the CA to have cert-key-type rsa: SCEP encrypts\nthe enrollment request to the CA with RSA key transport\n(PKCS#1 v1.5), so a CA with any other key type cannot decrypt\nit. The platform default is ecdsa, so create a separate CA with\ncert-key-type rsa for SCEP. Enabling SCEP on a CA without an\nRSA key, or changing the key type of a CA with SCEP enabled, is\nrefused. Only the CA key is restricted; devices may enroll with\nRSA or EC keys.\n\nA renewal is authenticated by a valid certificate of this CA,\nhowever that certificate was issued, unless\n`renew-enrolled-only` is set.\n\nWith `expiry-reminders/enrolled` set, certificates issued\nthrough SCEP are tracked for expiry.  A renewal replaces the\nrecord for the same subject, so a reminder alert means the\nSCEP client has stopped renewing.",
+			Attributes: map[string]eschema.Attribute{
+				"enabled": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Enable the SCEP enrollment endpoint for this TLS CA.",
+				},
+				"challenge_password": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Pre-shared challenge password that enrolling clients must include\nin their PKCS#10 CSR (pkcs-9 challengePassword attribute,\nOID 1.2.840.113549.1.9.7). Required when SCEP is enabled.",
+					Sensitive:           true,
+				},
+				"allowed_domains": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of domain names (and wildcards) that are permitted in the\nCN and DNS Subject Alternative Names of enrollment certificate\nrequests. A bare `*` allows any domain name. If the list is\nempty all domain names are permitted.\n\nExample: adding `example.com` with `allow-subdomains true`\nallows CN or DNS SANs such as `host.example.com`.",
+				},
+				"allow_bare_domains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow certificates to be issued with CN or DNS name equal to\none of the domains listed in allowed domains, ie if `example.com`\nis listed in `allowed-domains` allow a certificate with CN\n`example.com` to be issued.",
+				},
+				"allow_subdomains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow CN and DNS SANs that are sub-domains of the entries in\nallowed-domains. For example, if `example.com` is listed,\n`host.example.com` is accepted.",
+				},
+				"allow_ip_sans": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow IP addresses in Subject Alternative Names of enrollment\ncertificate requests. When false (the default), any CSR that\ncontains an iPAddress SAN is rejected.",
+				},
+				"ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Validity period of certificates issued through the enrollment\nprotocol. Defaults to the TTL configured on the CA.",
+				},
+				"renew_enrolled_only": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Renew only certificates that were enrolled through SCEP or\nEST. A certificate of this CA issued in another way, with\n`issue-cert`, `auto-cert` or ACME, is then refused as\nauthentication for a renewal.\n\nCertificates issued before this was set to true are not\naffected and renew as before.\n\nAn enrolled certificate is recognized by its serial number,\nwhich needs room for it: the `serial-prefix` of the CA can\nbe at most 16 bits when this is set.",
+				},
+			},
+		},
+		"est": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "EST (Enrollment over Secure Transport, RFC 7030) server\nconfiguration. When enabled, devices can enroll and renew\ncertificates over HTTPS on the dedicated enrollment port (4665) at:\n\n  https://<host>:4665/.well-known/est/<tenant-uuid>.<ca>\n\nThe operations 'cacerts', 'simpleenroll' and 'simplereenroll'\nare supported.\n\nWith `expiry-reminders/enrolled` set, certificates issued\nthrough EST are tracked for expiry.  A renewal replaces the\nrecord for the same subject, so a reminder alert means the\nEST client has stopped renewing.",
+			Attributes: map[string]eschema.Attribute{
+				"enabled": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Enable the EST enrollment endpoints for this TLS CA.",
+				},
+				"initial_enroll_secret": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Shared secret a device presents using HTTP Basic authentication\nover TLS to authenticate its first certificate request\n(`simpleenroll`), before it holds a certificate issued by this\nCA. The username is ignored; only the password is checked.\n\nFor a fleet of devices, prefer `initial-enroll-trust-ca` so\neach device authenticates with its own identity rather than\na secret shared across the fleet.\n\nAt least one of `initial-enroll-secret` and\n`initial-enroll-trust-ca` must be set when EST is enabled; if\nboth are set, either one authenticates an initial enrollment\n(RFC 7030 section 3.2.3).",
+					Sensitive:           true,
+				},
+				"initial_enroll_trust_ca": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Name of a TLS CA whose certificates are accepted as TLS\nclient authentication for initial enrollment\n(`simpleenroll`). A device presenting a client certificate\nissued by the `initial-enroll-trust-ca` (for example a\nfactory-installed birth certificate) may enroll without a\nshared secret, giving each device an individual identity at\nbootstrap.",
+				},
+				"allow_reenroll_with_issued_cert": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow certificate renewal (`simplereenroll`) authenticated by a\ncurrently-valid, non-revoked certificate previously issued by\nthis CA and presented as the TLS client certificate. This is the\nrecommended renewal path.  It needs no shared secret and ties the\nrenewal to the device's existing identity.\n\nAny valid certificate of this CA is accepted, however it was\nissued, unless `renew-enrolled-only` is set.",
+				},
+				"allowed_domains": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of domain names (and wildcards) that are permitted in the\nCN and DNS Subject Alternative Names of enrollment certificate\nrequests. A bare `*` allows any domain name. If the list is\nempty all domain names are permitted.\n\nExample: adding `example.com` with `allow-subdomains true`\nallows CN or DNS SANs such as `host.example.com`.",
+				},
+				"allow_bare_domains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow certificates to be issued with CN or DNS name equal to\none of the domains listed in allowed domains, ie if `example.com`\nis listed in `allowed-domains` allow a certificate with CN\n`example.com` to be issued.",
+				},
+				"allow_subdomains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow CN and DNS SANs that are sub-domains of the entries in\nallowed-domains. For example, if `example.com` is listed,\n`host.example.com` is accepted.",
+				},
+				"allow_ip_sans": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow IP addresses in Subject Alternative Names of enrollment\ncertificate requests. When false (the default), any CSR that\ncontains an iPAddress SAN is rejected.",
+				},
+				"ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Validity period of certificates issued through the enrollment\nprotocol. Defaults to the TTL configured on the CA.",
+				},
+				"require_attestation": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Device attestation required for initial enrollment, in\naddition to `initial-enroll-secret` or\n`initial-enroll-trust-ca`. A device presents a single TLS\nclient certificate, so `idevid` is normally combined with\n`initial-enroll-secret`.\n\nWith attestation required, re-enrollment (`simplereenroll`)\nmust be authenticated by a certificate issued by this CA;\n`initial-enroll-secret` alone is not accepted. Certificates\nissued before attestation was required remain renewable.",
+				},
+				"initial_enroll_identity": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How an initial enrollment (`simpleenroll`) authenticated by a\nTLS client certificate, through `initial-enroll-trust-ca` or\n`require-attestation idevid`, is tied to that certificate.\nWith `none`, any device holding such a certificate can enroll\nunder any name the policy allows. An enrollment authenticated\nby `initial-enroll-secret` alone is not affected.",
+				},
+				"idevid_roots": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "PEM bundle of manufacturer CA certificates for\n`require-attestation: idevid`. Intermediate certificates sent\nby the device are not used, so the bundle must contain the\nCA that issued the device identity; a root alone does not\nsuffice when device identities are issued by an\nintermediate.\n\nManufacturer revocation is not checked. To refuse a\nmanufacturer's devices, remove its certificates from the\nbundle.",
+				},
+				"ek_roots": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "PEM bundle of trust anchors for `require-attestation: tpm`:\nthe TPM vendors' endorsement key CA certificates. Revocation\nis not checked here; refuse a vendor by removing its anchor.\n\nListing a virtual TPM's endorsement root accepts keys that\nare protected by the hypervisor rather than by hardware.",
+				},
+				"renew_enrolled_only": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Accept for `allow-reenroll-with-issued-cert` only certificates\nthat were enrolled through EST or SCEP. A certificate of this\nCA issued in another way, with `issue-cert`, `auto-cert` or\nACME, is then refused. Set this when `require-attestation`\nis, so that every renewable certificate goes back to an\nattested device.\n\nCertificates issued before this was set to true are not\naffected and renew as before.\n\nAn enrolled certificate is recognized by its serial number,\nwhich needs room for it: the `serial-prefix` of the CA can\nbe at most 16 bits when this is set.",
+				},
+			},
+		},
+		"acme": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "ACME (RFC 8555) server configuration. When enabled, ACME\nclients such as certbot, acme.sh, cert-manager, and traefik\ncan enroll and renew certificates from this CA over HTTPS on\nthe dedicated enrollment port (4665) at:\n\n  https://<host>:4665/acme/<tenant-uuid>/<ca>/directory\n\nAccounts are authorized with External Account Binding\n(RFC 8555 section 7.3.4): the client presents a key\nidentifier and an HMAC over its account key from the\neab-keys list below. A bound account is pre-authorized for\nnames permitted by this CA's enrollment policy, so no\nper-name challenge (http-01/dns-01) is required, which\nsuits devices behind firewalls that the CA cannot connect\nback to.\n\nWith `expiry-reminders/enrolled` set, certificates issued\nthrough ACME are tracked for expiry.  A renewal replaces the\nrecord for the same subject, so a reminder alert means the\nACME client has stopped renewing.",
+			Attributes: map[string]eschema.Attribute{
+				"enabled": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Serve the ACME endpoints for this CA.",
+				},
+				"eab_keys": eschema.ListNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "External Account Binding keys. Each ACME account must\nbind to one of these at registration. Generate a key with\nthe `generate-eab-key` action, or configure one. Use a\nseparate key per group of\ndevices that is rolled out or retired together (a site, a\nproduct batch, a fleet), so that one key can be disabled\nwithout affecting the others.\n\nThe key itself is either configured here or kept in a vault\nsecret that the entry refers to. With a vault the\nconfiguration holds no secret, so it can be managed\ndeclaratively (for example replaced from a file) without\nthe key.",
+					NestedObject: eschema.NestedAttributeObject{
+						Attributes: map[string]eschema.Attribute{
+							"kid": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "Key identifier the client presents (for example the\ncertbot --eab-kid argument).",
+							},
+							"hmac_key": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The shared HMAC key, base64url encoded (the certbot\n--eab-hmac-key argument).",
+								Sensitive:           true,
+							},
+							"hmac_key_from_vault": eschema.SingleNestedAttribute{
+								Computed:            true,
+								MarkdownDescription: "Read the HMAC key from the `hmac-key` key of a vault\nsecret, as written by `generate-eab-key` with `vault`.\nThe vault must be distributed to every site whose ACME\nendpoint the clients use.",
+								Attributes: map[string]eschema.Attribute{
+									"vault": eschema.StringAttribute{
+										Computed:            true,
+										MarkdownDescription: "Vault in the CA's tenant.",
+									},
+									"secret": eschema.StringAttribute{
+										Computed:            true,
+										MarkdownDescription: "Secret in the vault.",
+									},
+								},
+							},
+							"disabled": eschema.BoolAttribute{
+								Computed:            true,
+								MarkdownDescription: "Refuse new account registrations with this key.\nExisting accounts bound to it remain valid.",
+							},
+						},
+					},
+				},
+				"allowed_domains": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of domain names (and wildcards) that are permitted in the\nCN and DNS Subject Alternative Names of enrollment certificate\nrequests. A bare `*` allows any domain name. If the list is\nempty all domain names are permitted.\n\nExample: adding `example.com` with `allow-subdomains true`\nallows CN or DNS SANs such as `host.example.com`.",
+				},
+				"allow_bare_domains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow certificates to be issued with CN or DNS name equal to\none of the domains listed in allowed domains, ie if `example.com`\nis listed in `allowed-domains` allow a certificate with CN\n`example.com` to be issued.",
+				},
+				"allow_subdomains": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow CN and DNS SANs that are sub-domains of the entries in\nallowed-domains. For example, if `example.com` is listed,\n`host.example.com` is accepted.",
+				},
+				"allow_ip_sans": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Allow IP addresses in Subject Alternative Names of enrollment\ncertificate requests. When false (the default), any CSR that\ncontains an iPAddress SAN is rejected.",
+				},
+				"ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Validity period of certificates issued through the enrollment\nprotocol. Defaults to the TTL configured on the CA.",
+				},
+			},
+		},
+		"expiry_reminders": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Opt-in expiry reminders for certificates issued to external\nparties through the manual issue-cert action. When enabled,\na small record is kept for each opted-in certificate and an\nalert is raised as it approaches expiry, so a device or\ncustomer certificate does not lapse unnoticed.\n\nOnly opted-in certificates are tracked. Certificates the\nplatform issues for its own workloads are monitored separately\nand are not affected. The record holds no certificate material,\nand a renewal supersedes the previous record for the same\nsubject so routinely renewed certificates do not accumulate.",
+			Attributes: map[string]eschema.Attribute{
+				"thresholds": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "How long before expiry to raise reminders. Each threshold\nfires once. Defaults to 30d, 14d, and 3d when the list is\nempty. Thresholds are checked about once a day, so use\nday-granularity values.",
+				},
+				"max_entries": eschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Maximum number of reminder records kept for this CA. When the\nlimit is reached, certificates are still issued but no new\nreminder is recorded (a warning is logged). This bounds the\nstate a CA can accumulate.",
+				},
+				"manual": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Record reminders for certificates issued through the manual\nissue-cert action by default. The per-request expiry-reminder\nflag overrides this.",
+				},
+				"enrolled": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Record reminders for certificates issued through SCEP, EST\nor ACME enrollment. A renewing device supersedes its\nprevious record for the same subject, so an alert here\nmeans a device stopped renewing in time. Thresholds longer\nthan the certificate's remaining lifetime at issue never\nfire, so short-lived enrollment certificates do not alert\nthe moment they are issued.",
+				},
+			},
+		},
+		"auto_renew": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "It is often a good idea to create a new root certificate\nsome time before the old certificate expires. This allows\nthe new root certificate to be distributed to all parties\nthat should be able to validate certificates issued from\nit. Once the new certificate has been distributed it can\nbe used for issuing new certificates, ie activated.\n\nFor example, if we have agents that requests new\ncertificates with a duration of 135 days, then a new\ncertificate must be activated at least 135 days before\nthe old certificate expires to ensure that the CA\ncertificate is valid during the time the issued\ncertificates are valid.\n\nAlso, to ensure that the agents certificate is recognized\nby all other agents the new root certificate must be\ncreated 135+135 days before the old certificate expires.\nThis is to ensure that it has been included in the CA\nbundles that the agents receive when requesting new\ncertificates. It must be included at a minimum of 135\ndays before it is first used or there is a risk that some\npeers may not recognize the certificate.\n\nNote that the auto-renew check only runs once every 24 hours.",
+			Attributes: map[string]eschema.Attribute{
+				"renew_threshold": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Issue a new certificate when the remaining time of\nthe old certificates is less than the renew-threshold.",
+				},
+				"activate_threshold": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Activate the new certificate when the remaining time of the\ncurrently active certificates is less than activate-threshold.\nA threshold of `0` indicates that the new certificate\nshould be activated immediately.",
+				},
+			},
+		},
+		"serial_prefix": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Default serial number prefix. It will be used if no prefix\nis supplied in the `issue-cert` action.\n\nThe `serial-prefix` is used as a fixed prefix to the\nrandomly generated 144 bit serial number associated with\nissued certificates.",
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+		"active_version": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "The active certificate, ie the certificate  that is used when\nissuing new certificates, or renewing old. Note that this is not\nthe same as the latest-version since it is often desirable to\ncreate a new root certificate, and start distributing it to all\nparties that need to verify certificates, some time before actually\nstarting to issue certificates from it.",
+		},
+		"oldest_version": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "The oldest version to include when requesting ca certificates\nfor this CA. Expired certificates will never be included in\nthe CA certificate bundle.",
+		},
+	},
+}
+
 var sshCaRoleCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Roles that define allowed principal names, certificate TTL,\nand other constraints for certificates issued by this SSH CA.",
 	Attributes: map[string]rschema.Attribute{
@@ -13946,11 +14956,17 @@ var sshCaCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "CA key supplied in OpenSSH proprietary format, e.g.,\n\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQR9WZPeBSvixkhjQOh9yCXXlEx5CN9M\nyh94CJJ1rigf8693gc90HmahIR5oMGHwlqMoS7kKrRw+4KpxqsF7LGvxAAAAqJZtgRuWbY\nEbAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBH1Zk94FK+LGSGNA\n6H3IJdeUTHkI30zKH3gIknWuKB/zr3eBz3QeZqEhHmgwYfCWoyhLuQqtHD7gqnGqwXssa/\nEAAAAgBzKpRmMyXZ4jnSt3ARz0ul6R79AXAr5gQqDAmoFeEKwAAAAOYWpAYm93aWUubG9j\nYWwBAg==\n-----END OPENSSH PRIVATE KEY-----",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("ca_key_wo")),
+			},
 		},
 		"private_key": rschema.StringAttribute{
 			Optional:            true,
 			MarkdownDescription: "Private key supplied in OpenSSH proprietary format, or\n-----BEGIN EC/RSA/DSA PRIVATE Key------ PEM format.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("private_key_wo")),
+			},
 		},
 		"public_key": rschema.StringAttribute{
 			Optional:            true,
@@ -13977,6 +14993,38 @@ var sshCaCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
 				},
+			},
+		},
+		"ca_key_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `ca_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `ca_key_wo_version`, and conflicts with `ca_key`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("ca_key_wo_version")),
+			},
+		},
+		"ca_key_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `ca_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `ca_key_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("ca_key_wo")),
+			},
+		},
+		"private_key_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `private_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `private_key_wo_version`, and conflicts with `private_key`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("private_key_wo_version")),
+			},
+		},
+		"private_key_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `private_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `private_key_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("private_key_wo")),
 			},
 		},
 	},
@@ -14038,6 +15086,62 @@ var sshCaCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var sshCaCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "SSH certificate authorities managed by this strongbox instance.\nEach CA can issue signed SSH certificates for users or hosts.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this SSH CA within the tenant.",
+		},
+		"key_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Algorithm used when generating the SSH CA key.",
+		},
+		"key_curve": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Elliptic curve used when `key-type` is `ecdsa`.",
+		},
+		"key_size": eschema.Int32Attribute{
+			Computed:            true,
+			MarkdownDescription: "Key size in bits used when `key-type` is `rsa`.",
+		},
+		"ca_key": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA key supplied in OpenSSH proprietary format, e.g.,\n\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQR9WZPeBSvixkhjQOh9yCXXlEx5CN9M\nyh94CJJ1rigf8693gc90HmahIR5oMGHwlqMoS7kKrRw+4KpxqsF7LGvxAAAAqJZtgRuWbY\nEbAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBH1Zk94FK+LGSGNA\n6H3IJdeUTHkI30zKH3gIknWuKB/zr3eBz3QeZqEhHmgwYfCWoyhLuQqtHD7gqnGqwXssa/\nEAAAAgBzKpRmMyXZ4jnSt3ARz0ul6R79AXAr5gQqDAmoFeEKwAAAAOYWpAYm93aWUubG9j\nYWwBAg==\n-----END OPENSSH PRIVATE KEY-----",
+			Sensitive:           true,
+		},
+		"private_key": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Private key supplied in OpenSSH proprietary format, or\n-----BEGIN EC/RSA/DSA PRIVATE Key------ PEM format.",
+			Sensitive:           true,
+		},
+		"public_key": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Public key in OpenSSH public key format.",
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
 var vaultSecretCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Versioned secrets within a vault. Each entry holds the\ncurrent and historical secret data and metadata.",
 	Attributes: map[string]rschema.Attribute{
@@ -14052,11 +15156,19 @@ var vaultSecretCfgResourceSchema = rschema.Schema{
 			ElementType:         types.StringType,
 			Optional:            true,
 			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.\nValues should be base64 encoded before being stored.",
+			Sensitive:           true,
+			Validators: []validator.Map{
+				mapvalidator.ConflictsWith(path.MatchRoot("base64_data_wo")),
+			},
 		},
 		"data": rschema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
 			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.",
+			Sensitive:           true,
+			Validators: []validator.Map{
+				mapvalidator.ConflictsWith(path.MatchRoot("data_wo")),
+			},
 		},
 		"auto_cert": rschema.SingleNestedAttribute{
 			Optional:            true,
@@ -14262,6 +15374,40 @@ var vaultSecretCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "The TTL is not enforced and only serve as indication to the\nuser of the key-value map.",
 		},
+		"base64_data_wo": rschema.MapAttribute{
+			ElementType:         types.StringType,
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `base64_data`: the value is sent to the API but never stored in the Terraform state or plan. Requires `base64_data_wo_version`, and conflicts with `base64_data`. Requires Terraform 1.11 or later.",
+			Validators: []validator.Map{
+				mapvalidator.AlsoRequires(path.MatchRoot("base64_data_wo_version")),
+			},
+		},
+		"base64_data_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `base64_data_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `base64_data_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("base64_data_wo")),
+			},
+		},
+		"data_wo": rschema.MapAttribute{
+			ElementType:         types.StringType,
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `data`: the value is sent to the API but never stored in the Terraform state or plan. Requires `data_wo_version`, and conflicts with `data`. Requires Terraform 1.11 or later.",
+			Validators: []validator.Map{
+				mapvalidator.AlsoRequires(path.MatchRoot("data_wo_version")),
+			},
+		},
+		"data_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `data_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `data_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("data_wo")),
+			},
+		},
 	},
 }
 
@@ -14276,11 +15422,13 @@ var vaultSecretCfgDatasourceSchema = dschema.Schema{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.\nValues should be base64 encoded before being stored.",
+			Sensitive:           true,
 		},
 		"data": dschema.MapAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.",
+			Sensitive:           true,
 		},
 		"auto_cert": dschema.SingleNestedAttribute{
 			Computed:            true,
@@ -14465,6 +15613,214 @@ var vaultSecretCfgDatasourceSchema = dschema.Schema{
 			},
 		},
 		"ttl": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The TTL is not enforced and only serve as indication to the\nuser of the key-value map.",
+		},
+	},
+}
+
+var vaultSecretCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Versioned secrets within a vault. Each entry holds the\ncurrent and historical secret data and metadata.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Name of the vault secret.",
+		},
+		"base64_data": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.\nValues should be base64 encoded before being stored.",
+			Sensitive:           true,
+		},
+		"data": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "A dictionary of key-value pairs are stored under a given key.",
+			Sensitive:           true,
+		},
+		"auto_cert": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If these setting are configured then a certificate will be\ncreated on demand, and renewed when needed. Three key-value\npairs will appear in the `dict` list; `cert.pem`, `cert.key`,\nand `ca-cert.pem`.  Optionally `ca-root.pem` and\n`ca-chain.pem` may also appear for imported intermediate ca\ncertificates.\n\n`ca-root.pem` will contain all valid root certificates for the\nissuing CA and should be used when validating certificates issued\nby the same CA. `ca-cert.pem` contains the certificate that\nwas used to issue `cert.pem` in addition to the root certificates\nof all active versions of the issuing CA.\n\nVariables may be used in the `host` leaf and in the\n`alt-name` leaf when the type is DNSName. Variables are\nexpanded at certificate generation time.\n\nThe following system-defined variables are available:\n\n  - SYS_DNS_ZONES\n    Available if the tenant has configured DNS zones.  This\n    is an array of the DNS zones defined for the tenant.\n    The domain of a specific named zone is accessed with\n    the syntax `${SYS_DNS_ZONES[name]}`.  A zone named `default`\n    is always available, and contains the default domain for this\n    tenant. It is accessed using `${SYS_DNS_ZONES[default]}`.\n  - SYS_GLOBAL_DOMAIN\n    Contains the name of the top level domain used by all\n    sites in the environment.\n  - SYS_SITE\n    Contains the name of the site where the certificate is\n    generated.\n  - SYS_SITE_LABELS\n    This is an array of all labels defined on the site.\n    The value of a specific label is accessed with the\n    syntax `${SYS_SITE_LABELS[label]}`.  If the label has\n    multiple values, it expands to a comma-separated string\n    of these values.  It is an error if no label is given,\n    or if the label doesn't exist.\n  - SYS_TENANT\n    Contains the name of the tenant. When the secret is shared\n    across tenants and consumed by an application in a\n    different tenant, this resolves to the consuming tenant\n    (the tenant owning the application that mounts the\n    secret). The tenant-scoped variables SYS_DNS_ZONES and\n    SYS_SITE_LABELS follow the same resolution.\n  - SYS_APP\n    If the secret is referred to in an application specification, this variable\n    contains the name of the application.\n  - SYS_SERVICE\n    If the secret is referred to in an application specification, this variable\n    contains the name of the application service\n\nAuto-certs generated for an application always include\napplication IP address, ingress IP addresses, and DNS names\nas alternate names.\n\nCertificates are not issued or returned by default when a\nsecret is retrieved. To include generated certificates in\nthe response to a GET request, the `with-certs=true` query\nparameter MUST be specified.\n\nIn the `supctl` CLI, this corresponds to using the\n`--with-certs` option when running `show` on vaults\nor secrets.",
+			Attributes: map[string]eschema.Attribute{
+				"issuing_ca": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "The issuing-ca must be a name of an existing CA that can\nissue a certificate as specified by the other parameters.",
+				},
+				"refresh_threshold": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Refresh certificate when less than `refresh-threshold` time\nremains on the existing certificate. Will default to 10% of\ncertificate TTL.",
+				},
+				"ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Time the certificate should be valid, starting from the\ntime when the certificate is issued. Will default to `1d`.",
+				},
+				"align_to_midnight": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "If set to true, align the valid-from and valid-until\nsettings of the certificate to midnight.",
+				},
+				"truncate_ttl": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Automatically limit the TTL to the lifetime of the\n  CA certificate. If this is set to 'false' then an error\n  will be generated if a certificate is requested that\n  has a TTL that is longer than the lifetime of the CA\n  certificate.",
+				},
+				"host": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Name of client or server, used as CN (common name)\nand SAN (subject alt name) in issued certificate.\n\nThe value will be truncated to 64 characters after\nvariable expansion since the certificate format only\nallows for 64 characters in this field.",
+				},
+				"public_key": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "If a public-key is provided the cert will be based\non that key instead of generating a new key-pair.",
+				},
+				"cert_type": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sets default attributes associated with certificate use.",
+				},
+				"pathlen_constraint": eschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "The issued certificate will have the basic constraint pathLen\nset to this value. It is used to limit the length of a trust\nchain originating from the issued certificate.",
+				},
+				"alt_name": eschema.ListNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Configure additional certificate alternate name extensions\nfor the issued certificate.\n\nNote that for DNSName the maximum length may be shorter than\n255 characters. Each domain component may not exceed 64\ncharacters.\n\nVariables are only expanded for DNSName.",
+					NestedObject: eschema.NestedAttributeObject{
+						Attributes: map[string]eschema.Attribute{
+							"type": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "type",
+							},
+							"value": eschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "value",
+							},
+						},
+					},
+				},
+				"server_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ServerAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"client_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ClientAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"code_signing_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the CodeSigning flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"full_authority_key_identifier": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Include key authority serial and name, in addition to key.",
+				},
+				"serial_prefix": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "The certificate serial, a 144 bit number, can optionally have\na fixed prefix (up to 80 bits), the rest will be a random\nnumber consisting of a minimum of 64 bits.",
+				},
+			},
+		},
+		"auto_ssh_cert": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If a ssh certificate is specified it will be created on demand,\nand renewed when needed. Four key-value pairs will appear\nin the `dict` list; `ssh-cert`, `ssh-private-key`,\n`ssh-public-key`, and `ssh-ca-public-key`",
+			Attributes: map[string]eschema.Attribute{
+				"issuing_ca": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "The issuing-ca must be a name of an existing ssh CA that can\nissue a certificate as specified by the other parameters.",
+				},
+				"issuing_role": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Role under CA to use when issuing certificate.",
+				},
+				"public_key": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Optionally provide a public key.\nA key pair will be generated if no public key is specified",
+				},
+				"refresh_threshold": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Refresh certificate when less than `refresh-threshold` time\nremains on the existing certificate. Will default to 10% of\ncertificate TTL.",
+				},
+				"ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Specify for how long the certificate should be valid.",
+				},
+				"valid_principals": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "For host certificates this should specify the host (it will be\nauto-populated if used in an application specification). For user\ncertificates it should be the name of the user.",
+				},
+				"cert_type": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether to issue a user (client) or host (server) SSH\ncertificate.",
+				},
+				"key_id": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "key id is a free-form text field that is filled in\n  by the CA at the time of signing; the intention is\n  that the contents of this field are used to\n  identify the identity principal in log messages.",
+				},
+				"critical_options": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "SSH critical options to include on the certificate, given as\n`name=value`, or `name` for an option without a value. The\nnames must be in `allowed-critical-options` on the role,\nand an option in `default-critical-options` on the role\nis kept as it is there.",
+				},
+				"extensions": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "For example no-presence-required, permit-X11-forwarding,\npermit-agent-forwarding, permit-port-forwarding, permit-pty,\npermit-user-rc",
+				},
+			},
+		},
+		"auto_acme_cert": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If a certificate is specified it will be requested on demand\nfrom the ACME service, and renewed when needed. Two key-value\npairs will appear in the `dict` list; `acme-cert.pem`,\n`acme-cert.key`, and optionally `acme-cohain.pem` and\n`acme-fullchain.pem`.\n\nVariables may be used in the `names` leaf. Variables are\nexpanded at certificate request time.\n\nThe following system-defined variables are available:\n\n  - SYS_DNS_ZONES\n    Available if the tenant has configured DNS zones.  This\n    is an array of the DNS zones defined for the tenant.\n    The domain of a specific named zone is accessed with\n    the syntax `${SYS_DNS_ZONES[name]}`.  A zone named `default`\n    is always available, and contains the default domain for this\n    tenant. It is accessed using `${SYS_DNS_ZONES[default]}`.\n  - SYS_GLOBAL_DOMAIN\n    Contains the name of the top level domain used by all\n    sites in the environment.\n  - SYS_SITE\n    Contains the name of the site where the certificate is\n    generated.\n  - SYS_SITE_LABELS\n    This is an array of all labels defined on the site.\n    The value of a specific label is accessed with the\n    syntax `${SYS_SITE_LABELS[label]}`.  If the label has\n    multiple values, it expands to a comma-separated string\n    of these values.  It is an error if no label is given,\n    or if the label doesn't exist.\n  - SYS_TENANT\n    Contains the name of the tenant. When the secret is shared\n    across tenants and consumed by an application in a\n    different tenant, this resolves to the consuming tenant\n    (the tenant owning the application that mounts the\n    secret). The tenant-scoped variables SYS_DNS_ZONES and\n    SYS_SITE_LABELS follow the same resolution.\n  - SYS_APP\n    If the secret is referred to in an application specification, this variable\n    contains the name of the application.\n  - SYS_SERVICE\n    If the secret is referred to in an application specification, this variable\n    contains the name of the application service.",
+			Attributes: map[string]eschema.Attribute{
+				"acme_service": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "The acme-service must be a name of an existing acme service\nthat can issue certificates as specified by the other\nparameters.",
+				},
+				"refresh_threshold": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Refresh certificate when less than `refresh-threshold` time\nremains on the existing certificate.",
+				},
+				"names": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Request a certificate with the following alt-names.",
+				},
+				"wait": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Time to wait for ACME service to respond",
+				},
+			},
+		},
+		"allow_image_access": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Allow listed images to mount the key-value map.  The string\nis the image's hash id.\n\nThe special value `*` indicates that all images have access.",
+		},
+		"allow_application_access": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nThe special value `*` indicates that all applications have access.",
+		},
+		"allow_tenant_access": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Allow listed tenants to access the secret from application specification,\nremote registries and volga webhooks.\n\nIf this field and `allow-application-access` are set, both checks\nmust succeed for access to be granted to applications.\n\nThe special value `*` indicates that all tenants have access.",
+		},
+		"allow_config_access": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Allow configuration objects at the listed configuration paths\nto read this secret. An entry grants the owning tenant;\n`tenants` extends it to other tenants.\n\nThe objects that read secrets are\n`/v1/config/volga/webhooks/<name>`,\n`/v1/config/volga/otel-metric-exporters/<name>`,\n`/v1/config/volga/otel-log-exporters/<name>`,\n`/v1/config/image-registry/remote-registries/<address>` and\n`/v1/config/strongbox/tls/ca/<ca>` (ACME keys).\nAn entry grants the whole object, whichever of its fields\nholds the reference.\n\nIn this release such a read without a matching entry raises the\n`vault-config-access-missing` alert but still succeeds; a\ncoming release will refuse it. Application variables are\ngoverned by `allow-application-access` and\n`allow-tenant-access`.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"path": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The REST path of the configuration object that may read the\nsecret, e.g. `/v1/config/volga/webhooks/*`.\nAs in policy rules, `*` matches one path component and\n`pre*` a component that starts with `pre`. `**` is only\nallowed as the last component, and matches the rest of the\npath, e.g. `/v1/config/volga/**` for every webhook and\nexporter.\n\nA path that points below an object, such as at one of its\nfields, is replaced by the path of the object when the secret\nis saved, since an entry always grants the whole object:\n`/v1/config/volga/webhooks/foo/url` becomes\n`/v1/config/volga/webhooks/foo`.\n\nThe path is checked against the API, not against existing\nconfiguration: it may name an object that has not been\ncreated yet, but a path that is not in the API, or that names\nan object that does not read secrets, is refused.",
+					},
+					"tenants": eschema.ListAttribute{
+						ElementType:         types.StringType,
+						Computed:            true,
+						MarkdownDescription: "Tenants other than the owner whose configuration may\nreference the secret from this path. The special value `*`\nallows every tenant.",
+					},
+				},
+			},
+		},
+		"ttl": eschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "The TTL is not enforced and only serve as indication to the\nuser of the key-value map.",
 		},
@@ -15411,6 +16767,9 @@ var totpCfgResourceSchema = rschema.Schema{
 			Computed:            true,
 			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("passcode32_wo")),
+			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},
@@ -15419,6 +16778,9 @@ var totpCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "Setup configuration from a TOTP URL.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("from_url_wo")),
+			},
 		},
 		"distribute": rschema.SingleNestedAttribute{
 			Optional:            true,
@@ -15441,6 +16803,38 @@ var totpCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
 				},
+			},
+		},
+		"passcode32_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `passcode32`: the value is sent to the API but never stored in the Terraform state or plan. Requires `passcode32_wo_version`, and conflicts with `passcode32`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("passcode32_wo_version")),
+			},
+		},
+		"passcode32_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `passcode32_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `passcode32_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("passcode32_wo")),
+			},
+		},
+		"from_url_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `from_url`: the value is sent to the API but never stored in the Terraform state or plan. Requires `from_url_wo_version`, and conflicts with `from_url`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("from_url_wo_version")),
+			},
+		},
+		"from_url_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `from_url_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `from_url_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("from_url_wo")),
 			},
 		},
 	},
@@ -15505,6 +16899,74 @@ var totpCfgDatasourceSchema = dschema.Schema{
 					MarkdownDescription: "List of sites to distribute to.",
 				},
 				"deployments": dschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
+var totpCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "TOTP (Time-based One-Time Password) entries. Each holds the\nshared secret and parameters used to generate or verify\ncodes.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this TOTP credential within the tenant.",
+		},
+		"digits": eschema.Int32Attribute{
+			Computed:            true,
+			MarkdownDescription: "Number of digits to enter as passcode.",
+		},
+		"algorithm": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Hash algorithm used to derive the TOTP code.",
+		},
+		"key_size": eschema.Int32Attribute{
+			Computed:            true,
+			MarkdownDescription: "Size of secret key. Default depends on algorithm\n\n   sha1: 20\n   sha224: 32\n   sha256: 32\n   sha384: 64\n   sha512: 64",
+		},
+		"period": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Re-generation period.",
+		},
+		"issuer": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The issuer parameter is a string value indicating the\nprovider or service this account is associated with,\nURL-encoded according to RFC 3986. If the issuer\nparameter is absent it will default to `unknown`.\nThe string may not contain colon.",
+		},
+		"account_name": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "A unique name associated with the account. Typically\nthe users email address is used. The string may not\ncontain colon. The only purpose of this string is to\nhelp the end user associate the instance with the\nusage.",
+		},
+		"skew": eschema.Int32Attribute{
+			Computed:            true,
+			MarkdownDescription: "Number of periods before and after that are considered\nvalid, ie a skew of 1 allows codes that were valid one\nperiod before and are valid one period after to be valid\nfor the current period. This allows for some clock skew.",
+		},
+		"passcode32": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.",
+			Sensitive:           true,
+		},
+		"from_url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Setup configuration from a TOTP URL.",
+			Sensitive:           true,
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
 					ElementType:         types.StringType,
 					Computed:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
@@ -17021,6 +18483,9 @@ var kubernetesCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "Token to use when accessing the TokenReview API.  If not set\nit will default to either the content of\n/var/run/secrets/kubernetes.io/serviceaccount/token, or the\nservice account token under review.\n\nThe content of the file is used only when the system is run\ninside a Kubernetes cluster, disable-local-ca-jwt is not set\nto `true`, and the request goes over HTTPS to the API server\nof that cluster: `kubernetes.default.svc`,\n`kubernetes.default.svc.cluster.local`, or the address in the\nenvironment variables KUBERNETES_SERVICE_HOST and\nKUBERNETES_SERVICE_PORT.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("token_review_jwt_wo")),
+			},
 		},
 		"valid_issuers": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -17064,6 +18529,22 @@ var kubernetesCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
 				},
+			},
+		},
+		"token_review_jwt_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `token_review_jwt`: the value is sent to the API but never stored in the Terraform state or plan. Requires `token_review_jwt_wo_version`, and conflicts with `token_review_jwt`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("token_review_jwt_wo_version")),
+			},
+		},
+		"token_review_jwt_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `token_review_jwt_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `token_review_jwt_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("token_review_jwt_wo")),
 			},
 		},
 	},
@@ -17129,6 +18610,75 @@ var kubernetesCfgDatasourceSchema = dschema.Schema{
 					MarkdownDescription: "List of sites to distribute to.",
 				},
 				"deployments": dschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
+var kubernetesCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Kubernetes authentication configurations. Each entry allows\nKubernetes service accounts to authenticate and receive tokens.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this Kubernetes cluster configuration within\nthe tenant.",
+		},
+		"host": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "A host string, a host:port pair or a base URL to the API server.",
+		},
+		"jwks_uri": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The JWKS uri is usually found by fetching the discovery\ninformation found at https://<host>/.well-known/openid-configuration\nbut in rare circumstances when that cannot be fetched,\nor is incorrect, an explicit URI can be configured.",
+		},
+		"server_name_indication": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If `host` is an HTTPS URL, this field configures which name\nmust be present in the certificate presented by the API\nserver. By default the host name from `host` is used.",
+		},
+		"api_ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA Cert to use when talking to the Kubernetes API server.\nPEM encoded. This will default to the content of\n/var/run/secrets/kubernetes.io/serviceaccount/ca.crt\nunless disable-local-ca-jwt is set to `true`.",
+		},
+		"pem_keys": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Keys used to validate JWTs issued by Kubernetes. These keys\nare normally retrieved from the jwks_uri endpoint, but they\ncan be configured explicitly when the cluster does not\nexpose them.",
+		},
+		"token_review_jwt": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Token to use when accessing the TokenReview API.  If not set\nit will default to either the content of\n/var/run/secrets/kubernetes.io/serviceaccount/token, or the\nservice account token under review.\n\nThe content of the file is used only when the system is run\ninside a Kubernetes cluster, disable-local-ca-jwt is not set\nto `true`, and the request goes over HTTPS to the API server\nof that cluster: `kubernetes.default.svc`,\n`kubernetes.default.svc.cluster.local`, or the address in the\nenvironment variables KUBERNETES_SERVICE_HOST and\nKUBERNETES_SERVICE_PORT.",
+			Sensitive:           true,
+		},
+		"valid_issuers": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "In Kubernetes default tokens use `kubernetes/serviceaccount`\nas issuer, however ephemeral tokens use the api-servers\nservice-account-issuer setting, which is often a URL. Both\nmay have to be configured as valid issuers.",
+		},
+		"disable_iss_validation": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Disable validation of the JWT `iss` (issuer) claim against\n`valid-issuers`. Only set this to true if the cluster cannot\nbe configured to issue tokens with a known issuer.",
+		},
+		"disable_local_ca_jwt": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Disable the automatic discovery of API CA cert and reviewer\nJWT under /var/run/secrets/kubernetes.io/serviceaccount/.\nWhen true, `api-ca-cert` and `token-review-jwt` must be\nsupplied explicitly.",
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
 					ElementType:         types.StringType,
 					Computed:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
@@ -17204,6 +18754,9 @@ var oidcSvcRoleCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "If set, add base64 encoded HMAC checksum to state. Use\n  supplied base64 encoded key to calculate HMAC of state,\n  and `state-addition`, if set. This can be used to ensure\n  that the state has not been changed, which may be useful\n  for a front-end application. The HMAC is calculated using\n  sha256. Recommended key size is 256 bits (32 bytes).",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("state_hmac_key_wo")),
+			},
 		},
 		"oidc_scopes": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -17386,6 +18939,22 @@ var oidcSvcRoleCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
 				},
+			},
+		},
+		"state_hmac_key_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `state_hmac_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `state_hmac_key_wo_version`, and conflicts with `state_hmac_key`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("state_hmac_key_wo_version")),
+			},
+		},
+		"state_hmac_key_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `state_hmac_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `state_hmac_key_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("state_hmac_key_wo")),
 			},
 		},
 	},
@@ -17580,6 +19149,195 @@ var oidcSvcRoleCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var oidcSvcRoleCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "The role specifies which privileges (ie policies) should be\nassociated which tokens generated through successful\nauthentication using the OpenID Connect server. It can impose\nconstraints on which users are admitted by enforcing\nlimitations on claims.\n\nIt is optionally possible to use custom claims for mapping to\npolicies.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this OIDC role within the OIDC service.",
+		},
+		"bound_audiences": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Allow-list of accepted values for the ID-token 'aud'\n(audience) claim. If non-empty, the audience claim of the\npresented ID token must contain at least one of these values\nfor the login to be accepted. When empty, no additional\naudience constraint is applied beyond the OIDC service's\nown checks.",
+		},
+		"user_claim": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Name of the claim in the ID token whose value identifies\nthe authenticated user. The value of this claim is used as\nthe user's display name and is recorded in audit logs.\n\nThe default `sub` is the standard OIDC subject claim and\nworks for most providers. Override it when the subject is\nopaque or unstable and another claim (such as `email`,\n`preferred_username`, or a provider-specific claim) is a\nbetter identifier.\n\nThe selected claim must be present in the ID token and its\nvalue must be a string.",
+		},
+		"bound_subject": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Optional glob pattern that the ID-token 'sub' claim must\nmatch for the login to succeed. When unset, any subject is\naccepted (subject matching is then governed by other bound\nclaims). Use '*' as a wildcard, eg 'service-account-*'.",
+		},
+		"bound_claims": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Additional claim constraints that must all be satisfied for\nthe login to be accepted. Every entry's claim must be\npresent in the token and its value (or one of its values,\nfor array-valued claims) must match the configured pattern.",
+		},
+		"required_claims": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Names of claims that must be present in the token for\nauthentication to proceed. Only the presence of each claim\nis checked; use 'bound-claims' to also constrain values.",
+		},
+		"claim_mappings": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Mapping from ID-token claims to meta attributes on the\nissued strongbox token. Each entry copies the value of the\nnamed claim into the named meta attribute.",
+		},
+		"policies_claim": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Name of a token claim whose value lists the policies to\nattach to the issued strongbox token. The claim must contain\nan array of policy names. When unset, only the role's\nconfigured token policies are used.",
+		},
+		"tenant_claim": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Name of a token claim whose value selects the tenant the\nuser logs into. Only available for system-level\nauthentication configured by the `sys` tenant; ignored for\ntenant-scoped configurations.",
+		},
+		"use_nonce": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Nonce can be used to ensure that replay attacks cannot be used.\nHowever, not all OIDC backend servers support nonce.",
+		},
+		"state_addition": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Add this string to the state parameter. It can be\nread from the state by base64 decoding the state and\nsplitting the string at the colon. The second half\nwill be this string.",
+		},
+		"state_hmac_key": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If set, add base64 encoded HMAC checksum to state. Use\n  supplied base64 encoded key to calculate HMAC of state,\n  and `state-addition`, if set. This can be used to ensure\n  that the state has not been changed, which may be useful\n  for a front-end application. The HMAC is calculated using\n  sha256. Recommended key size is 256 bits (32 bytes).",
+			Sensitive:           true,
+		},
+		"oidc_scopes": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Scopes to request from OIDC server. The openid scope is always added.",
+		},
+		"allowed_redirect_uris": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "List of allowed redirect URIs during login. The list may contain\nwildcards in the host part of the URIs. For example,\n`http://*.example.com` would allow all redirect uris where the\nstar matches a host, e.g., `http://foo.example.com` but not\n`http://foo.bar.example.com`. Wildcards are allowed in all parts\nof the FQDN. For example to allow redirect uris to FQDN above\nthe list could contain `http://*.*.example.com`. Prefixes and\nsuffixes are also matched, ie `http://foo-*-bar.example.com` is\nallowed.\n\nNote that wildcards are not recommended for production use.",
+		},
+		"allowed_post_logout_redirect_uris": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "List of allowed redirect URIs after logout. The list may contain\nwildcards in the host part of the URIs. For example,\n`http://*.example.com` would allow all redirect uris where the\nstar matches a host, e.g., `http://foo.example.com` but not\n`http://foo.bar.example.com`. Wildcards are allowed in all parts\nof the FQDN. For example to allow redirect uris to FQDN above\nthe list could contain `http://*.*.example.com`. Prefixes and\nsuffixes are also matched, ie `http://foo-*-bar.example.com` is\nallowed.\n\nNote that wildcards are not recommended for production use.",
+		},
+		"logout_uri": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked.",
+		},
+		"verbose_logging": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Enable verbose logging for OIDC authentication attempts.\nDo not enable in production. The log entries will appear\nin the volga topic system:logs on the site where the\nlogging occurred.",
+		},
+		"state_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "How long an in-progress OIDC login is kept on the server\nbefore it is discarded. The user must complete the\nredirect-and-callback flow within this window.",
+		},
+		"token_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Initial time-to-live (TTL) for the token**\n\n- On creation, expiry = **now + token-ttl** (if provided).\n- Actual TTL is capped by:\n - `token-max-ttl` (per-issue ceiling)\n - `token-explicit-max-ttl` (absolute lifetime since creation)\n - the tenant-level `max-ttl` (tenant system wide)\n - parent token's remaining lifetime (if any)\n\n- TTL can later be changed by the **refresh** action, which always\n resets TTL from the refresh time.\n\n- If unset, the system default TTL applies.",
+		},
+		"token_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Maximum TTL** allowed at issuance or refresh.\n\n\n- Acts as per-operation ceiling.\n- Part of absolute cap:\n\n ```\n MaxTTL = min(tenant-max-ttl, token-max-ttl, token-explicit-max-ttl)\n ```\n\n- If unset, only system and explicit caps apply.",
+		},
+		"token_policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "These policies are associated with the token that\nresults from successful login, in addition to any\npolicies specified in the entity-alias and the entity.",
+		},
+		"token_auto_bound_cidrs": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Automatically set bound-cidrs of token to the host or network\nfrom where the token was created.",
+		},
+		"token_bound_cidrs": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Limit the use of the token to specific subnets. The token will\nbe invalid if the src ip address originates from a subnet not\nlisted in the token-bound-cidrs. All subnets are accepted if the list\nis empty.",
+		},
+		"token_explicit_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Absolute lifetime cap** since creation.\n\n- Token cannot outlive `creation-time + token-explicit-max-ttl`.\n- Overrides `token-ttl` and `token-max-ttl` when necessary.\n- Part of MaxTTL.\n- `0s` = disabled (the tenant-level `max-ttl` still applies).",
+		},
+		"token_no_default_policy": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Do not add the `default` policy to the token if this is set\nto `true`.",
+		},
+		"token_num_uses": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Limit the number of times the token can be used.",
+		},
+		"token_period": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Periodic token** setting.\n\n- If > 0, token is *periodic*. On **refresh** a NEW TTL is set:\n\n ```\n new-ttl = min(token-period, token-max-ttl, MaxTTL, parent-remaining)\n ```\n\n- Periodic tokens can live indefinitely if refreshed before expiry, unless\n capped by explicit-max-ttl, or parent expiry.\n- Requires `token-renewable = true`.\n- Initial issuance: defaults to token-period if ttl not set (subject to caps).",
+		},
+		"token_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The type of token to issue. 'default' tokens are standard tokens.\n'service' tokens are intended for machine-to-machine use.",
+		},
+		"token_renewable": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Controls if refresh is allowed**\n\n- `true`: token can be refreshed.\n- `false`: refresh requests are rejected, even if periodic.",
+		},
+		"token_spiffe_jwt": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and a jwt-signing-key has been configured in\nspiffe-settings, then a jwt-svid will be issued in addition to\nthe normal token. The TTL will be the same as for the token.",
+			Attributes: map[string]eschema.Attribute{
+				"jwt_audiences": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "SPIFFE audiences to include in the 'aud' claim of the jwt-svid.",
+				},
+			},
+		},
+		"token_spiffe_x509": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and an issuing-ca has been configured in the spiffe-settings,\nthen a x509-svid will be returned in addition to the normal token",
+			Attributes: map[string]eschema.Attribute{
+				"cert_type": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Convenience shorthand for Extended Key Usage. 'client' sets\nClientAuth; 'server' sets ServerAuth. Individual *-ext-usage\nleaves override this default. Note that SPIFFE workloads\nauthenticating to servers typically need 'client'.",
+				},
+				"server_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ServerAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"client_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ClientAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"code_signing_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the CodeSigning flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"full_authority_key_identifier": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Include the issuer's serial number and distinguished name in the\nAuthority Key Identifier extension, in addition to the key\nidentifier.",
+				},
+			},
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
 var oidcSvcCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "OIDC identity-provider configurations. Each entry defines\nan external OIDC provider and the roles/claims used during\nlogin.",
 	Attributes: map[string]rschema.Attribute{
@@ -17630,6 +19388,9 @@ var oidcSvcCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "The OAuth 2.0 client secret for confidential clients.  This value\nMUST be kept confidential and is used to authenticate the client\nwhen exchanging an authorization code for tokens.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("client_secret_wo")),
+			},
 		},
 		"enable_pkce": rschema.BoolAttribute{
 			Optional:            true,
@@ -17710,6 +19471,9 @@ var oidcSvcCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "If set, add base64 encoded HMAC checksum to state. Use\nsupplied base64 encoded key to calculate HMAC of state,\nand `state-addition`, if set. This can be used to ensure\nthat the state has not been changed, which may be useful\nfor a front-end application. The HMAC is calculated using\nsha256. Recommended key size is 256 bits (32 bytes).",
 					Sensitive:           true,
+					Validators: []validator.String{
+						stringvalidator.ConflictsWith(path.MatchRoot("role_select_state_hmac_key_wo")),
+					},
 				},
 				"oidc_scopes": rschema.ListAttribute{
 					ElementType:         types.StringType,
@@ -17747,6 +19511,38 @@ var oidcSvcCfgResourceSchema = rschema.Schema{
 					Optional:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
 				},
+			},
+		},
+		"client_secret_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `client_secret`: the value is sent to the API but never stored in the Terraform state or plan. Requires `client_secret_wo_version`, and conflicts with `client_secret`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("client_secret_wo_version")),
+			},
+		},
+		"client_secret_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `client_secret_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `client_secret_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("client_secret_wo")),
+			},
+		},
+		"role_select_state_hmac_key_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `role_select.state_hmac_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `role_select_state_hmac_key_wo_version`, and conflicts with `role_select.state_hmac_key`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("role_select_state_hmac_key_wo_version"), path.MatchRoot("role_select")),
+			},
+		},
+		"role_select_state_hmac_key_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `role_select_state_hmac_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `role_select_state_hmac_key_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("role_select_state_hmac_key_wo")),
 			},
 		},
 	},
@@ -17885,6 +19681,139 @@ var oidcSvcCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var oidcSvcCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "OIDC identity-provider configurations. Each entry defines\nan external OIDC provider and the roles/claims used during\nlogin.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this OIDC service within the tenant.",
+		},
+		"display_name": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Human-readable name shown in user-facing dialogs and login\npages.",
+		},
+		"discovery_url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "URL from which the .well-known/openid-configuration document\ncan be fetched. May be either the base URL (e.g.\nhttps://accounts.google.com/) or the full URL including the\n.well-known/openid-configuration suffix.",
+		},
+		"discovery_ca_cert": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "CA certificates, in PEM format, to use when validating the TLS\nconnection to discovery-url. Multiple certs may be added as one\nstring. By default, the system root CA bundle is used (see\nuse-root-ca-certs). Configure this leaf when using a private CA.\nTLS verification can be disabled entirely with tls-verify false.",
+		},
+		"use_root_ca_certs": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Use root CA certificate bundle when validating certificate of\ndiscovery url.",
+		},
+		"server_name_indication": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If the discovery-url is a https URL, then this field can be\nused to configure which name must be present in the cert\npresented by the server. By default the host name from the\ndiscovery-url will be used.",
+		},
+		"tls_verify": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "This field can be used to disable server cert validation when\ntalking to the discovery-url. It should only be set to false\nin test setups and never in production.",
+		},
+		"client_id": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The Client ID is provided by the OIDC server. Usually some\nnon-guessable value such as 6779ef20e75817b79602 or\n292085223830.apps.googleusercontent.com",
+		},
+		"client_secret": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The OAuth 2.0 client secret for confidential clients.  This value\nMUST be kept confidential and is used to authenticate the client\nwhen exchanging an authorization code for tokens.",
+			Sensitive:           true,
+		},
+		"enable_pkce": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Enable Proof Key for Code Exchange (PKCE) in the authorization\ncode grant.  When true, the client will generate a code_verifier\nand include a code_challenge in the /authorize request, and\nmust present the code_verifier in the /token request to prevent\ncode interception attacks.",
+		},
+		"response_mode": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "How the OIDC provider should return the authorization\nresponse. `query` returns parameters in the redirect URL\nquery string. `form-post` is reserved for future support.",
+		},
+		"response_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Only `code` is supported at this point.",
+		},
+		"default_role": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "If no role is specified when invoking a oidc-login, then this\nrole is used.",
+		},
+		"verbose_logging": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Enable verbose logging for OIDC authentication attempts.\nDo not enable in production. The log entries will appear\nin the volga topic system:logs on the site where the\nlogging occurred.",
+		},
+		"graph_base_url": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Base URL for Microsoft Graph API calls used to resolve group membership\nwhen group claims are missing (for example due to group overage).\n\nThe value is used as prefix when calling Graph endpoints such as:\n  /v1.0/users/{oid}/getMemberGroups\n\nIn production, this should normally remain the default:\n  https://graph.microsoft.com\n\nFor testing, this can be set to a mock Graph/OIDC service endpoint.\n\nThe URL must include scheme (http/https) and should not end with a\ntrailing slash.",
+		},
+		"client_auth_method": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "How client credentials are presented to the token endpoint.\nRFC 6749 permits one method per request.\n\nThe provider decides this when the client is registered, and\nthe registered method is not visible in the discovery document:\n`token_endpoint_auth_methods_supported` lists what the provider\nsupports, not what this client is registered for. `auto`\ntherefore tries the methods in turn and remembers the one the\nprovider accepted, until it is rejected or Strongbox restarts.\nEach method tried before that costs a rejected request, which\nthe provider may log as a failed client authentication. Set the\nmethod explicitly to avoid that.\n\n- `client-secret-basic`: an `Authorization: Basic` header with\n  both values form-encoded, as RFC 6749 requires\n- `client-secret-basic-unencoded`: the same header with the raw\n  values, which some providers expect instead. Only differs\n  when the client id or secret contains characters that are\n  form-encoded, such as `~` or `+`\n- `client-secret-post`: `client_secret` in the request body\n- `none`: no client authentication, for public (PKCE) clients",
+		},
+		"role_select": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "An alternative way of letting the OIDC server control which\npolicies and token properties are given to different users\nis to select oidc service role based on a claim provided by\nthe OIDC server. In order to do this certain role specific\nparameters needs to be provided here. They will be ignored\nin the selected role.",
+			Attributes: map[string]eschema.Attribute{
+				"role_claim": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Name of claim to use for selecting which oidc-service-role\nto use when logging in user. If the value of the claim is\nan array the first value matching a name of a role will be\nused to select role.",
+				},
+				"allowed_redirect_uris": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of allowed redirect URIs during login. The list may contain\nwildcards in the host part of the URIs. For example,\n`http://*.example.com` would allow all redirect uris where the\nstar matches a host, e.g., `http://foo.example.com` but not\n`http://foo.bar.example.com`. Wildcards are allowed in all parts\nof the FQDN. For example to allow redirect uris to FQDN above\nthe list could contain `http://*.*.example.com`. Prefixes and\nsuffixes are also matched, ie `http://foo-*-bar.example.com` is\nallowed.\n\nNote that wildcards are not recommended for production use.",
+				},
+				"allowed_post_logout_redirect_uris": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of allowed redirect URIs after logout. The list may contain\nwildcards in the host part of the URIs. For example,\n`http://*.example.com` would allow all redirect uris where the\nstar matches a host, e.g., `http://foo.example.com` but not\n`http://foo.bar.example.com`. Wildcards are allowed in all parts\nof the FQDN. For example to allow redirect uris to FQDN above\nthe list could contain `http://*.*.example.com`. Prefixes and\nsuffixes are also matched, ie `http://foo-*-bar.example.com` is\nallowed.\n\nNote that wildcards are not recommended for production use.",
+				},
+				"state_addition": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Add this string to the state parameter. It can be\nread from the state by base64 decoding the state and\nsplitting the string at the colon. The second half\nwill be this string.",
+				},
+				"state_hmac_key": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "If set, add base64 encoded HMAC checksum to state. Use\nsupplied base64 encoded key to calculate HMAC of state,\nand `state-addition`, if set. This can be used to ensure\nthat the state has not been changed, which may be useful\nfor a front-end application. The HMAC is calculated using\nsha256. Recommended key size is 256 bits (32 bytes).",
+					Sensitive:           true,
+				},
+				"oidc_scopes": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "Scopes to request from OIDC server. The openid scope is\nalways added.",
+				},
+				"use_nonce": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Nonce can be used to ensure that replay attacks cannot be used.\nHowever, not all OIDC backend servers support nonce.",
+				},
+				"state_ttl": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long an in-progress OIDC login is kept on the server\nbefore it is discarded. The user must complete the\nredirect-and-callback flow within this window.",
+				},
+			},
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
 var oidcSettingsCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Global settings for OpenID Connect authentication, including\nthe default OIDC service to use when none is specified at login.",
 	Attributes: map[string]rschema.Attribute{
@@ -17978,6 +19907,9 @@ var approleCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "The `fixed-role-id` setting can be used to hard-code a `role-id`\nfor a role. This is useful when the same image is used by\nmultiple tenants, or on multiple systems.",
 			Sensitive:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("fixed_role_id_wo")),
+			},
 		},
 		"weak_secret_id": rschema.BoolAttribute{
 			Optional:            true,
@@ -18156,6 +20088,22 @@ var approleCfgResourceSchema = rschema.Schema{
 				},
 			},
 		},
+		"fixed_role_id_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `fixed_role_id`: the value is sent to the API but never stored in the Terraform state or plan. Requires `fixed_role_id_wo_version`, and conflicts with `fixed_role_id`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("fixed_role_id_wo_version")),
+			},
+		},
+		"fixed_role_id_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `fixed_role_id_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `fixed_role_id_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("fixed_role_id_wo")),
+			},
+		},
 	},
 }
 
@@ -18294,6 +20242,141 @@ var approleCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var approleCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "AppRole authentication entries. Each role defines a\nrole-id/secret-id credential pair and the policies granted\non successful login.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this approle within the tenant.",
+		},
+		"fixed_role_id": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The `fixed-role-id` setting can be used to hard-code a `role-id`\nfor a role. This is useful when the same image is used by\nmultiple tenants, or on multiple systems.",
+			Sensitive:           true,
+		},
+		"weak_secret_id": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "If this is set to `true` then the application can authenticate\nwith only the `secret-id`. This avoids the need to compile in the\n`role-id` into the container. However, this setting should only\nbe set to `true` during testing and development, not in production,\nsince it will allow any container to authenticate towards the\nsystem without any knowledge of any other secret, ie the `role-id`.",
+		},
+		"secret_id_bound_cidrs": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "The `secret-id` is only valid when used from one of the subnets\nconfigured in this list.",
+		},
+		"secret_id_num_uses": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Limits the number of times the `secret-id` can be used to authenticate\ntowards the system. 0 indicates no limit.",
+		},
+		"secret_id_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "It is possible to set a ttl on the `secret-id`. 0s indicates\nno limit.",
+		},
+		"token_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Initial time-to-live (TTL) for the token**\n\n- On creation, expiry = **now + token-ttl** (if provided).\n- Actual TTL is capped by:\n - `token-max-ttl` (per-issue ceiling)\n - `token-explicit-max-ttl` (absolute lifetime since creation)\n - the tenant-level `max-ttl` (tenant system wide)\n - parent token's remaining lifetime (if any)\n\n- TTL can later be changed by the **refresh** action, which always\n resets TTL from the refresh time.\n\n- If unset, the system default TTL applies.",
+		},
+		"token_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Maximum TTL** allowed at issuance or refresh.\n\n\n- Acts as per-operation ceiling.\n- Part of absolute cap:\n\n ```\n MaxTTL = min(tenant-max-ttl, token-max-ttl, token-explicit-max-ttl)\n ```\n\n- If unset, only system and explicit caps apply.",
+		},
+		"token_policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "These policies are associated with the token that\nresults from successful login, in addition to any\npolicies specified in the entity-alias and the entity.",
+		},
+		"token_auto_bound_cidrs": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Automatically set bound-cidrs of token to the host or network\nfrom where the token was created.",
+		},
+		"token_bound_cidrs": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Limit the use of the token to specific subnets. The token will\nbe invalid if the src ip address originates from a subnet not\nlisted in the token-bound-cidrs. All subnets are accepted if the list\nis empty.",
+		},
+		"token_explicit_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Absolute lifetime cap** since creation.\n\n- Token cannot outlive `creation-time + token-explicit-max-ttl`.\n- Overrides `token-ttl` and `token-max-ttl` when necessary.\n- Part of MaxTTL.\n- `0s` = disabled (the tenant-level `max-ttl` still applies).",
+		},
+		"token_no_default_policy": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Do not add the `default` policy to the token if this is set\nto `true`.",
+		},
+		"token_num_uses": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Limit the number of times the token can be used.",
+		},
+		"token_period": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Periodic token** setting.\n\n- If > 0, token is *periodic*. On **refresh** a NEW TTL is set:\n\n ```\n new-ttl = min(token-period, token-max-ttl, MaxTTL, parent-remaining)\n ```\n\n- Periodic tokens can live indefinitely if refreshed before expiry, unless\n capped by explicit-max-ttl, or parent expiry.\n- Requires `token-renewable = true`.\n- Initial issuance: defaults to token-period if ttl not set (subject to caps).",
+		},
+		"token_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The type of token to issue. 'default' tokens are standard tokens.\n'service' tokens are intended for machine-to-machine use.",
+		},
+		"token_renewable": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Controls if refresh is allowed**\n\n- `true`: token can be refreshed.\n- `false`: refresh requests are rejected, even if periodic.",
+		},
+		"token_spiffe_jwt": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and a jwt-signing-key has been configured in\nspiffe-settings, then a jwt-svid will be issued in addition to\nthe normal token. The TTL will be the same as for the token.",
+			Attributes: map[string]eschema.Attribute{
+				"jwt_audiences": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "SPIFFE audiences to include in the 'aud' claim of the jwt-svid.",
+				},
+			},
+		},
+		"token_spiffe_x509": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and an issuing-ca has been configured in the spiffe-settings,\nthen a x509-svid will be returned in addition to the normal token",
+			Attributes: map[string]eschema.Attribute{
+				"cert_type": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Convenience shorthand for Extended Key Usage. 'client' sets\nClientAuth; 'server' sets ServerAuth. Individual *-ext-usage\nleaves override this default. Note that SPIFFE workloads\nauthenticating to servers typically need 'client'.",
+				},
+				"server_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ServerAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"client_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ClientAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"code_signing_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the CodeSigning flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"full_authority_key_identifier": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Include the issuer's serial number and distinguished name in the\nAuthority Key Identifier extension, in addition to the key\nidentifier.",
+				},
+			},
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
 var userpassCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Local username/password user accounts. Each entry holds\ncredentials, policies, and per-user authentication state.",
 	Attributes: map[string]rschema.Attribute{
@@ -18320,7 +20403,9 @@ var userpassCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "The password is stored bcrypt encoded and cannot be retrieved\nin clear text once stored. It is possible to store a password\nthat has been bcrypt encoded beforehand using, for example, the\nbcrypt-pw transit action.\n\nThis field is not returned in GET requests.",
 			Sensitive:           true,
-			WriteOnly:           true,
+			Validators: []validator.String{
+				stringvalidator.ConflictsWith(path.MatchRoot("password_wo")),
+			},
 		},
 		"totp": rschema.StringAttribute{
 			Optional:            true,
@@ -18330,6 +20415,7 @@ var userpassCfgResourceSchema = rschema.Schema{
 			ElementType:         types.StringType,
 			Optional:            true,
 			MarkdownDescription: "Metadata such as email, phone number, office etc can be associated\nwith a user and will be included in tokens resulting from login\non this entry.",
+			Sensitive:           true,
 		},
 		"no_totp_token_policies": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -18512,6 +20598,22 @@ var userpassCfgResourceSchema = rschema.Schema{
 				},
 			},
 		},
+		"password_wo": rschema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			WriteOnly:           true,
+			MarkdownDescription: "Write-only variant of `password`: the value is sent to the API but never stored in the Terraform state or plan. Requires `password_wo_version`, and conflicts with `password`. Requires Terraform 1.11 or later.",
+			Validators: []validator.String{
+				stringvalidator.AlsoRequires(path.MatchRoot("password_wo_version")),
+			},
+		},
+		"password_wo_version": rschema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Version of `password_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `password_wo`.",
+			Validators: []validator.Int64{
+				int64validator.AlsoRequires(path.MatchRoot("password_wo")),
+			},
+		},
 	},
 }
 
@@ -18547,6 +20649,7 @@ var userpassCfgDatasourceSchema = dschema.Schema{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "Metadata such as email, phone number, office etc can be associated\nwith a user and will be included in tokens resulting from login\non this entry.",
+			Sensitive:           true,
 		},
 		"no_totp_token_policies": dschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -18675,6 +20778,176 @@ var userpassCfgDatasourceSchema = dschema.Schema{
 					MarkdownDescription: "List of sites to distribute to.",
 				},
 				"deployments": dschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
+var userpassCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "Local username/password user accounts. Each entry holds\ncredentials, policies, and per-user authentication state.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant.",
+		},
+		"fullname": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Full name description of the user. Will be included as\nmetadata in the resulting token.",
+		},
+		"password_min_length": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Minimal length of password. Max length is 255.",
+		},
+		"enforce_password_policy": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "If set to true, meaning the password must meet at least 3 of the\nfollowing conditions: uppercase letter, lowercase letter,\nnumeric character, symbolic character.",
+		},
+		"password": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The password is stored bcrypt encoded and cannot be retrieved\nin clear text once stored. It is possible to store a password\nthat has been bcrypt encoded beforehand using, for example, the\nbcrypt-pw transit action.\n\nThis field is not returned in GET requests.",
+			Sensitive:           true,
+		},
+		"totp": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "An optional totp service may be specified. If it is, then\nthe user must supply a valid totp code that can be verified\nagainst the configured service, and the service must exist.",
+		},
+		"metadata": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Metadata such as email, phone number, office etc can be associated\nwith a user and will be included in tokens resulting from login\non this entry.",
+			Sensitive:           true,
+		},
+		"no_totp_token_policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "If this leaf-list is configured then the policies in this setting\nwill be used in place of the token-policies until the user is\nauthenticated together with a TOTP OTP. It can be used to limit\nthe access of a user that has not yet enabled TOTP.",
+		},
+		"no_passkey_token_policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "If this leaf-list is configured then the policies in this setting\nwill be used in place of the token-policies until the user is\nauthenticated using a passkey. It can be used to limit\nthe access of a user that has not yet enabled passkey.",
+		},
+		"passkeys": eschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Registered passkeys (FIDO2/WebAuthn authenticators) for this user.\nEach entry represents a physical or software authenticator that the\nuser may use instead of a password.",
+			NestedObject: eschema.NestedAttributeObject{
+				Attributes: map[string]eschema.Attribute{
+					"id": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The credential ID of the passkey, as assigned by the authenticator\nduring registration. Base64-encoded.",
+					},
+					"aaguid": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The Authenticator Attestation GUID (AAGUID) identifying the model\nof authenticator used during registration. Base64-encoded.",
+					},
+					"public_key": eschema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "The public key associated with this passkey, in PEM format. Used\nto verify authentication assertions from the authenticator.",
+					},
+				},
+			},
+		},
+		"token_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Initial time-to-live (TTL) for the token**\n\n- On creation, expiry = **now + token-ttl** (if provided).\n- Actual TTL is capped by:\n - `token-max-ttl` (per-issue ceiling)\n - `token-explicit-max-ttl` (absolute lifetime since creation)\n - the tenant-level `max-ttl` (tenant system wide)\n - parent token's remaining lifetime (if any)\n\n- TTL can later be changed by the **refresh** action, which always\n resets TTL from the refresh time.\n\n- If unset, the system default TTL applies.",
+		},
+		"token_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Maximum TTL** allowed at issuance or refresh.\n\n\n- Acts as per-operation ceiling.\n- Part of absolute cap:\n\n ```\n MaxTTL = min(tenant-max-ttl, token-max-ttl, token-explicit-max-ttl)\n ```\n\n- If unset, only system and explicit caps apply.",
+		},
+		"token_policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "These policies are associated with the token that\nresults from successful login, in addition to any\npolicies specified in the entity-alias and the entity.",
+		},
+		"token_auto_bound_cidrs": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Automatically set bound-cidrs of token to the host or network\nfrom where the token was created.",
+		},
+		"token_bound_cidrs": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Limit the use of the token to specific subnets. The token will\nbe invalid if the src ip address originates from a subnet not\nlisted in the token-bound-cidrs. All subnets are accepted if the list\nis empty.",
+		},
+		"token_explicit_max_ttl": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Absolute lifetime cap** since creation.\n\n- Token cannot outlive `creation-time + token-explicit-max-ttl`.\n- Overrides `token-ttl` and `token-max-ttl` when necessary.\n- Part of MaxTTL.\n- `0s` = disabled (the tenant-level `max-ttl` still applies).",
+		},
+		"token_no_default_policy": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Do not add the `default` policy to the token if this is set\nto `true`.",
+		},
+		"token_num_uses": eschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Limit the number of times the token can be used.",
+		},
+		"token_period": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Periodic token** setting.\n\n- If > 0, token is *periodic*. On **refresh** a NEW TTL is set:\n\n ```\n new-ttl = min(token-period, token-max-ttl, MaxTTL, parent-remaining)\n ```\n\n- Periodic tokens can live indefinitely if refreshed before expiry, unless\n capped by explicit-max-ttl, or parent expiry.\n- Requires `token-renewable = true`.\n- Initial issuance: defaults to token-period if ttl not set (subject to caps).",
+		},
+		"token_type": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The type of token to issue. 'default' tokens are standard tokens.\n'service' tokens are intended for machine-to-machine use.",
+		},
+		"token_renewable": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "**Controls if refresh is allowed**\n\n- `true`: token can be refreshed.\n- `false`: refresh requests are rejected, even if periodic.",
+		},
+		"token_spiffe_jwt": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and a jwt-signing-key has been configured in\nspiffe-settings, then a jwt-svid will be issued in addition to\nthe normal token. The TTL will be the same as for the token.",
+			Attributes: map[string]eschema.Attribute{
+				"jwt_audiences": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "SPIFFE audiences to include in the 'aud' claim of the jwt-svid.",
+				},
+			},
+		},
+		"token_spiffe_x509": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "If present and an issuing-ca has been configured in the spiffe-settings,\nthen a x509-svid will be returned in addition to the normal token",
+			Attributes: map[string]eschema.Attribute{
+				"cert_type": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Convenience shorthand for Extended Key Usage. 'client' sets\nClientAuth; 'server' sets ServerAuth. Individual *-ext-usage\nleaves override this default. Note that SPIFFE workloads\nauthenticating to servers typically need 'client'.",
+				},
+				"server_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ServerAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"client_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the ClientAuth flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"code_signing_ext_usage": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Adds the CodeSigning flag to Extended Key Usage attribute of the\ngenerated certificates.",
+				},
+				"full_authority_key_identifier": eschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Include the issuer's serial number and distinguished name in the\nAuthority Key Identifier extension, in addition to the key\nidentifier.",
+				},
+			},
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
 					ElementType:         types.StringType,
 					Computed:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
@@ -19046,6 +21319,7 @@ var entityAliasCfgResourceSchema = rschema.Schema{
 			ElementType:         types.StringType,
 			Optional:            true,
 			MarkdownDescription: "Free-form key-value metadata associated with this entity alias.\nMetadata is merged with entity metadata and included in tokens.",
+			Sensitive:           true,
 		},
 		"policies": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -19093,6 +21367,7 @@ var entityAliasCfgDatasourceSchema = dschema.Schema{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "Free-form key-value metadata associated with this entity alias.\nMetadata is merged with entity metadata and included in tokens.",
+			Sensitive:           true,
 		},
 		"policies": dschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -19126,6 +21401,51 @@ var entityAliasCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var entityAliasCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "An entity alias links an entity to a specific authentication\nfacility (userpass, OIDC, approle, ...). It can be auto-created\nwhen a user is added to the userpass list. Use entity aliases\nto grant different policies to the same user depending on which\nfacility is used to authenticate.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Combination of mount accessor and entity name that uniquely\nidentifies this alias.",
+		},
+		"metadata": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Free-form key-value metadata associated with this entity alias.\nMetadata is merged with entity metadata and included in tokens.",
+			Sensitive:           true,
+		},
+		"policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Policies granted when authenticating through this alias.\nAdded on top of the policies from the referenced entity.",
+		},
+		"canonical_id": eschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The canonical-id uniquely pinpoints an entity. Multiple entity-aliases\nmay point to the same entity using the canonical-id reference.",
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
 var entityCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "An entity represents a unique identifier for a user. An entity\nis auto-created when a user is added to, for example, the\nuserpass list, or when a user first logs in through an OpenID\nConnect service or with a JWT. Auto-created entities are not\nremoved automatically when the originating user or alias is\ndeleted.\n\nThe entity auto-created for a userpass user has the name of the\nuser. The one auto-created at a first OpenID Connect or JWT\nlogin is named oidc-<user> or jwt-<user>, and is never an\nentity that other entity aliases refer to. To let such a login\nshare the entity of another user, create its entity alias with\ncanonical-id set to that entity.",
 	Attributes: map[string]rschema.Attribute{
@@ -19140,6 +21460,7 @@ var entityCfgResourceSchema = rschema.Schema{
 			ElementType:         types.StringType,
 			Optional:            true,
 			MarkdownDescription: "Free-form key-value metadata associated with this entity.\nMetadata is included in tokens when the entity is referenced.",
+			Sensitive:           true,
 		},
 		"policies": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -19191,6 +21512,7 @@ var entityCfgDatasourceSchema = dschema.Schema{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "Free-form key-value metadata associated with this entity.\nMetadata is included in tokens when the entity is referenced.",
+			Sensitive:           true,
 		},
 		"policies": dschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -19215,6 +21537,51 @@ var entityCfgDatasourceSchema = dschema.Schema{
 					MarkdownDescription: "List of sites to distribute to.",
 				},
 				"deployments": dschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",
+				},
+			},
+		},
+	},
+}
+
+var entityCfgEphemeralSchema = eschema.Schema{
+	MarkdownDescription: "An entity represents a unique identifier for a user. An entity\nis auto-created when a user is added to, for example, the\nuserpass list, or when a user first logs in through an OpenID\nConnect service or with a JWT. Auto-created entities are not\nremoved automatically when the originating user or alias is\ndeleted.\n\nThe entity auto-created for a userpass user has the name of the\nuser. The one auto-created at a first OpenID Connect or JWT\nlogin is named oidc-<user> or jwt-<user>, and is never an\nentity that other entity aliases refer to. To let such a login\nshare the entity of another user, create its entity alias with\ncanonical-id set to that entity.",
+	Attributes: map[string]eschema.Attribute{
+		"name": eschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of this entity within the tenant.",
+		},
+		"metadata": eschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Free-form key-value metadata associated with this entity.\nMetadata is included in tokens when the entity is referenced.",
+			Sensitive:           true,
+		},
+		"policies": eschema.ListAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Policies granted to the entity. Will be added to other policies.",
+		},
+		"disabled": eschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "An entity can be disabled, which will disable all tokens associated\nwith the entity as well.",
+		},
+		"distribute": eschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Selects how this object is distributed across sites.",
+			Attributes: map[string]eschema.Attribute{
+				"to": eschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Coarse distribution target (all sites, no sites, or\ninherit from parent).",
+				},
+				"sites": eschema.ListAttribute{
+					ElementType:         types.StringType,
+					Computed:            true,
+					MarkdownDescription: "List of sites to distribute to.",
+				},
+				"deployments": eschema.ListAttribute{
 					ElementType:         types.StringType,
 					Computed:            true,
 					MarkdownDescription: "List of deployments that the secrets should follow.\nThe object is distributed to whichever sites the\nlisted deployments currently run on.",

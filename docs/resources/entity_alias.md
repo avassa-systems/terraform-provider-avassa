@@ -39,7 +39,7 @@ identifies this alias.
 - `canonical_id` (String) The canonical-id uniquely pinpoints an entity. Multiple entity-aliases
 may point to the same entity using the canonical-id reference.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
-- `metadata` (Map of String) Free-form key-value metadata associated with this entity alias.
+- `metadata` (Map of String, Sensitive) Free-form key-value metadata associated with this entity alias.
 Metadata is merged with entity metadata and included in tokens.
 - `policies` (List of String) Policies granted when authenticating through this alias.
 Added on top of the policies from the referenced entity.

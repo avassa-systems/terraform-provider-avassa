@@ -28,6 +28,14 @@ type totpResource struct {
 	client *clients.Client
 }
 
+type totpResourceState struct {
+	totpCfg
+	Passcode32Wo        types.String `tfsdk:"passcode32_wo"`
+	Passcode32WoVersion types.Int64  `tfsdk:"passcode32_wo_version"`
+	FromUrlWo           types.String `tfsdk:"from_url_wo"`
+	FromUrlWoVersion    types.Int64  `tfsdk:"from_url_wo_version"`
+}
+
 func (r *totpResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_totp"
 }
@@ -52,13 +60,29 @@ func (r *totpResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 }
 
 func (r *totpResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan totpCfg
+	var plan totpResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToTotpSDK(ctx, &plan)
+	var config totpResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.Passcode32Wo = config.Passcode32Wo
+	plan.FromUrlWo = config.FromUrlWo
+
+	sdkPlan := plan.totpCfg
+	if !plan.Passcode32Wo.IsNull() {
+		sdkPlan.Passcode32 = plan.Passcode32Wo
+	}
+	if !plan.FromUrlWo.IsNull() {
+		sdkPlan.FromUrl = plan.FromUrlWo
+	}
+
+	obj, diags := planToTotpSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +104,12 @@ func (r *totpResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	newState, stateDiags := stateFromTotpSDK(ctx, getResult.Totp)
+	newStateBase, stateDiags := stateFromTotpSDK(ctx, getResult.Totp)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := totpResourceState{totpCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -113,12 +138,22 @@ func (r *totpResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !plan.Passcode32.IsUnknown() {
 		newState.Passcode32 = plan.Passcode32
 	}
+	newState.Passcode32Wo = types.StringNull()
+	newState.Passcode32WoVersion = plan.Passcode32WoVersion
+	if !plan.Passcode32WoVersion.IsNull() {
+		newState.Passcode32 = types.StringNull()
+	}
+	newState.FromUrlWo = types.StringNull()
+	newState.FromUrlWoVersion = plan.FromUrlWoVersion
+	if !plan.FromUrlWoVersion.IsNull() {
+		newState.FromUrl = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *totpResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state totpCfg
+	var state totpResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -135,27 +170,54 @@ func (r *totpResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		return
 	}
 
-	newState, stateDiags := stateFromTotpSDK(ctx, result.Totp)
+	newStateBase, stateDiags := stateFromTotpSDK(ctx, result.Totp)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := totpResourceState{totpCfg: newStateBase}
 
 	if state.Dist == nil {
 		newState.Dist = nil
+	}
+	newState.Passcode32Wo = types.StringNull()
+	newState.Passcode32WoVersion = state.Passcode32WoVersion
+	if !state.Passcode32WoVersion.IsNull() {
+		newState.Passcode32 = types.StringNull()
+	}
+	newState.FromUrlWo = types.StringNull()
+	newState.FromUrlWoVersion = state.FromUrlWoVersion
+	if !state.FromUrlWoVersion.IsNull() {
+		newState.FromUrl = types.StringNull()
 	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *totpResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan totpCfg
+	var plan totpResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToTotpSDK(ctx, &plan)
+	var config totpResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.Passcode32Wo = config.Passcode32Wo
+	plan.FromUrlWo = config.FromUrlWo
+
+	sdkPlan := plan.totpCfg
+	if !plan.Passcode32Wo.IsNull() {
+		sdkPlan.Passcode32 = plan.Passcode32Wo
+	}
+	if !plan.FromUrlWo.IsNull() {
+		sdkPlan.FromUrl = plan.FromUrlWo
+	}
+
+	obj, diags := planToTotpSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -179,11 +241,12 @@ func (r *totpResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
-	newState, stateDiags := stateFromTotpSDK(ctx, getResult.Totp)
+	newStateBase, stateDiags := stateFromTotpSDK(ctx, getResult.Totp)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := totpResourceState{totpCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -212,12 +275,22 @@ func (r *totpResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Passcode32.IsUnknown() {
 		newState.Passcode32 = plan.Passcode32
 	}
+	newState.Passcode32Wo = types.StringNull()
+	newState.Passcode32WoVersion = plan.Passcode32WoVersion
+	if !plan.Passcode32WoVersion.IsNull() {
+		newState.Passcode32 = types.StringNull()
+	}
+	newState.FromUrlWo = types.StringNull()
+	newState.FromUrlWoVersion = plan.FromUrlWoVersion
+	if !plan.FromUrlWoVersion.IsNull() {
+		newState.FromUrl = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *totpResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state totpCfg
+	var state totpResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

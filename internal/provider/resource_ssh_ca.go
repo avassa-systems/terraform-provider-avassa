@@ -28,6 +28,14 @@ type sshCaResource struct {
 	client *clients.Client
 }
 
+type sshCaResourceState struct {
+	sshCaCfg
+	CaKeyWo             types.String `tfsdk:"ca_key_wo"`
+	CaKeyWoVersion      types.Int64  `tfsdk:"ca_key_wo_version"`
+	PrivateKeyWo        types.String `tfsdk:"private_key_wo"`
+	PrivateKeyWoVersion types.Int64  `tfsdk:"private_key_wo_version"`
+}
+
 func (r *sshCaResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_ssh_ca"
 }
@@ -52,13 +60,29 @@ func (r *sshCaResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 }
 
 func (r *sshCaResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan sshCaCfg
+	var plan sshCaResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToSshCaSDK(ctx, &plan)
+	var config sshCaResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.CaKeyWo = config.CaKeyWo
+	plan.PrivateKeyWo = config.PrivateKeyWo
+
+	sdkPlan := plan.sshCaCfg
+	if !plan.CaKeyWo.IsNull() {
+		sdkPlan.CaKey = plan.CaKeyWo
+	}
+	if !plan.PrivateKeyWo.IsNull() {
+		sdkPlan.PrivateKey = plan.PrivateKeyWo
+	}
+
+	obj, diags := planToSshCaSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,11 +104,12 @@ func (r *sshCaResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	newState, stateDiags := stateFromSshCaSDK(ctx, getResult.SshCa)
+	newStateBase, stateDiags := stateFromSshCaSDK(ctx, getResult.SshCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := sshCaResourceState{sshCaCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -98,12 +123,22 @@ func (r *sshCaResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if !plan.KeySize.IsUnknown() {
 		newState.KeySize = plan.KeySize
 	}
+	newState.CaKeyWo = types.StringNull()
+	newState.CaKeyWoVersion = plan.CaKeyWoVersion
+	if !plan.CaKeyWoVersion.IsNull() {
+		newState.CaKey = types.StringNull()
+	}
+	newState.PrivateKeyWo = types.StringNull()
+	newState.PrivateKeyWoVersion = plan.PrivateKeyWoVersion
+	if !plan.PrivateKeyWoVersion.IsNull() {
+		newState.PrivateKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *sshCaResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state sshCaCfg
+	var state sshCaResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -120,27 +155,54 @@ func (r *sshCaResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	newState, stateDiags := stateFromSshCaSDK(ctx, result.SshCa)
+	newStateBase, stateDiags := stateFromSshCaSDK(ctx, result.SshCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := sshCaResourceState{sshCaCfg: newStateBase}
 
 	if state.Dist == nil {
 		newState.Dist = nil
+	}
+	newState.CaKeyWo = types.StringNull()
+	newState.CaKeyWoVersion = state.CaKeyWoVersion
+	if !state.CaKeyWoVersion.IsNull() {
+		newState.CaKey = types.StringNull()
+	}
+	newState.PrivateKeyWo = types.StringNull()
+	newState.PrivateKeyWoVersion = state.PrivateKeyWoVersion
+	if !state.PrivateKeyWoVersion.IsNull() {
+		newState.PrivateKey = types.StringNull()
 	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *sshCaResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan sshCaCfg
+	var plan sshCaResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToSshCaSDK(ctx, &plan)
+	var config sshCaResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.CaKeyWo = config.CaKeyWo
+	plan.PrivateKeyWo = config.PrivateKeyWo
+
+	sdkPlan := plan.sshCaCfg
+	if !plan.CaKeyWo.IsNull() {
+		sdkPlan.CaKey = plan.CaKeyWo
+	}
+	if !plan.PrivateKeyWo.IsNull() {
+		sdkPlan.PrivateKey = plan.PrivateKeyWo
+	}
+
+	obj, diags := planToSshCaSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -164,11 +226,12 @@ func (r *sshCaResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	newState, stateDiags := stateFromSshCaSDK(ctx, getResult.SshCa)
+	newStateBase, stateDiags := stateFromSshCaSDK(ctx, getResult.SshCa)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := sshCaResourceState{sshCaCfg: newStateBase}
 
 	if plan.Dist == nil {
 		newState.Dist = nil
@@ -182,12 +245,22 @@ func (r *sshCaResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !plan.KeySize.IsUnknown() {
 		newState.KeySize = plan.KeySize
 	}
+	newState.CaKeyWo = types.StringNull()
+	newState.CaKeyWoVersion = plan.CaKeyWoVersion
+	if !plan.CaKeyWoVersion.IsNull() {
+		newState.CaKey = types.StringNull()
+	}
+	newState.PrivateKeyWo = types.StringNull()
+	newState.PrivateKeyWoVersion = plan.PrivateKeyWoVersion
+	if !plan.PrivateKeyWoVersion.IsNull() {
+		newState.PrivateKey = types.StringNull()
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *sshCaResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state sshCaCfg
+	var state sshCaResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

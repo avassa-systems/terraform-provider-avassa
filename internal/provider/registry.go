@@ -4,6 +4,7 @@ package provider
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 )
 
@@ -138,5 +139,26 @@ func generatedDataSources() []func() datasource.DataSource {
 		NewVaultSecretDataSource,
 		NewVolgaInfraDataSource,
 		NewVolgaWebhookDataSource,
+	}
+}
+
+// generatedEphemeralResources returns the constructors of all generated
+// ephemeral resources.
+func generatedEphemeralResources() []func() ephemeral.EphemeralResource {
+	return []func() ephemeral.EphemeralResource{
+		NewApproleEphemeralResource,
+		NewEntityEphemeralResource,
+		NewEntityAliasEphemeralResource,
+		NewKubernetesEphemeralResource,
+		NewOidcSvcEphemeralResource,
+		NewOidcSvcRoleEphemeralResource,
+		NewOtelLogExporterEphemeralResource,
+		NewOtelMetricExporterEphemeralResource,
+		NewSshCaEphemeralResource,
+		NewTlsCaEphemeralResource,
+		NewTotpEphemeralResource,
+		NewUserpassEphemeralResource,
+		NewVaultSecretEphemeralResource,
+		NewVolgaWebhookEphemeralResource,
 	}
 }

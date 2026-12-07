@@ -46,6 +46,14 @@ type vaultSecretProviderState struct {
 	Ttl            ava_duration                   `tfsdk:"ttl"`
 }
 
+type vaultSecretResourceState struct {
+	vaultSecretProviderState
+	Base64DataWo        types.Map   `tfsdk:"base64_data_wo"`
+	Base64DataWoVersion types.Int64 `tfsdk:"base64_data_wo_version"`
+	DataWo              types.Map   `tfsdk:"data_wo"`
+	DataWoVersion       types.Int64 `tfsdk:"data_wo_version"`
+}
+
 func (r *vaultSecretResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_vault_secret"
 }
@@ -82,13 +90,29 @@ func (r *vaultSecretResource) Schema(_ context.Context, _ resource.SchemaRequest
 }
 
 func (r *vaultSecretResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan vaultSecretProviderState
+	var plan vaultSecretResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToVaultSecretSDK(ctx, &plan)
+	var config vaultSecretResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.Base64DataWo = config.Base64DataWo
+	plan.DataWo = config.DataWo
+
+	sdkPlan := plan.vaultSecretProviderState
+	if !plan.Base64DataWo.IsNull() {
+		sdkPlan.Base64Data = plan.Base64DataWo
+	}
+	if !plan.DataWo.IsNull() {
+		sdkPlan.Data = plan.DataWo
+	}
+
+	obj, diags := planToVaultSecretSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -110,11 +134,12 @@ func (r *vaultSecretResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	newState, stateDiags := stateFromVaultSecretSDK(ctx, getResult.VaultSecret)
+	newStateBase, stateDiags := stateFromVaultSecretSDK(ctx, getResult.VaultSecret)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := vaultSecretResourceState{vaultSecretProviderState: newStateBase}
 
 	newState.Vault = plan.Vault
 	if plan.AutoCert == nil {
@@ -126,12 +151,22 @@ func (r *vaultSecretResource) Create(ctx context.Context, req resource.CreateReq
 	if plan.AutoAcmeCert == nil {
 		newState.AutoAcmeCert = nil
 	}
+	newState.Base64DataWo = types.MapNull(types.StringType)
+	newState.Base64DataWoVersion = plan.Base64DataWoVersion
+	if !plan.Base64DataWoVersion.IsNull() {
+		newState.Base64Data = types.MapNull(types.StringType)
+	}
+	newState.DataWo = types.MapNull(types.StringType)
+	newState.DataWoVersion = plan.DataWoVersion
+	if !plan.DataWoVersion.IsNull() {
+		newState.Data = types.MapNull(types.StringType)
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *vaultSecretResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state vaultSecretProviderState
+	var state vaultSecretResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -148,11 +183,12 @@ func (r *vaultSecretResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	newState, stateDiags := stateFromVaultSecretSDK(ctx, result.VaultSecret)
+	newStateBase, stateDiags := stateFromVaultSecretSDK(ctx, result.VaultSecret)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := vaultSecretResourceState{vaultSecretProviderState: newStateBase}
 
 	newState.Vault = state.Vault
 	if state.AutoCert == nil {
@@ -164,18 +200,44 @@ func (r *vaultSecretResource) Read(ctx context.Context, req resource.ReadRequest
 	if state.AutoAcmeCert == nil {
 		newState.AutoAcmeCert = nil
 	}
+	newState.Base64DataWo = types.MapNull(types.StringType)
+	newState.Base64DataWoVersion = state.Base64DataWoVersion
+	if !state.Base64DataWoVersion.IsNull() {
+		newState.Base64Data = types.MapNull(types.StringType)
+	}
+	newState.DataWo = types.MapNull(types.StringType)
+	newState.DataWoVersion = state.DataWoVersion
+	if !state.DataWoVersion.IsNull() {
+		newState.Data = types.MapNull(types.StringType)
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *vaultSecretResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan vaultSecretProviderState
+	var plan vaultSecretResourceState
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	obj, diags := planToVaultSecretSDK(ctx, &plan)
+	var config vaultSecretResourceState
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.Base64DataWo = config.Base64DataWo
+	plan.DataWo = config.DataWo
+
+	sdkPlan := plan.vaultSecretProviderState
+	if !plan.Base64DataWo.IsNull() {
+		sdkPlan.Base64Data = plan.Base64DataWo
+	}
+	if !plan.DataWo.IsNull() {
+		sdkPlan.Data = plan.DataWo
+	}
+
+	obj, diags := planToVaultSecretSDK(ctx, &sdkPlan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -199,11 +261,12 @@ func (r *vaultSecretResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	newState, stateDiags := stateFromVaultSecretSDK(ctx, getResult.VaultSecret)
+	newStateBase, stateDiags := stateFromVaultSecretSDK(ctx, getResult.VaultSecret)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	newState := vaultSecretResourceState{vaultSecretProviderState: newStateBase}
 
 	newState.Vault = plan.Vault
 	if plan.AutoCert == nil {
@@ -215,12 +278,22 @@ func (r *vaultSecretResource) Update(ctx context.Context, req resource.UpdateReq
 	if plan.AutoAcmeCert == nil {
 		newState.AutoAcmeCert = nil
 	}
+	newState.Base64DataWo = types.MapNull(types.StringType)
+	newState.Base64DataWoVersion = plan.Base64DataWoVersion
+	if !plan.Base64DataWoVersion.IsNull() {
+		newState.Base64Data = types.MapNull(types.StringType)
+	}
+	newState.DataWo = types.MapNull(types.StringType)
+	newState.DataWoVersion = plan.DataWoVersion
+	if !plan.DataWoVersion.IsNull() {
+		newState.Data = types.MapNull(types.StringType)
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *vaultSecretResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state vaultSecretProviderState
+	var state vaultSecretResourceState
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return

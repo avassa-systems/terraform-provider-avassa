@@ -16,9 +16,13 @@ credentials, policies, and per-user authentication state.
 
 ```terraform
 resource "avassa_userpass" "example" {
-  name                    = "user@example.com"
-  fullname                = "Example User"
-  password                = var.initial_password
+  name     = "user@example.com"
+  fullname = "Example User"
+  # The password is sent to Avassa but never stored in the Terraform state
+  # (requires Terraform 1.11 or later). Increment password_wo_version to
+  # send a new password. Use `password` instead to keep it in the state.
+  password_wo             = var.initial_password
+  password_wo_version     = 1
   password_min_length     = 12
   enforce_password_policy = true
 
@@ -36,6 +40,7 @@ resource "avassa_userpass" "example" {
 variable "initial_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 ```
 
@@ -57,7 +62,7 @@ following conditions: uppercase letter, lowercase letter,
 numeric character, symbolic character.
 - `fullname` (String) Full name description of the user. Will be included as
 metadata in the resulting token.
-- `metadata` (Map of String) Metadata such as email, phone number, office etc can be associated
+- `metadata` (Map of String, Sensitive) Metadata such as email, phone number, office etc can be associated
 with a user and will be included in tokens resulting from login
 on this entry.
 - `no_passkey_token_policies` (List of String) If this leaf-list is configured then the policies in this setting
@@ -71,13 +76,15 @@ the access of a user that has not yet enabled TOTP.
 - `passkeys` (Attributes List) Registered passkeys (FIDO2/WebAuthn authenticators) for this user.
 Each entry represents a physical or software authenticator that the
 user may use instead of a password. (see [below for nested schema](#nestedatt--passkeys))
-- `password` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The password is stored bcrypt encoded and cannot be retrieved
+- `password` (String, Sensitive) The password is stored bcrypt encoded and cannot be retrieved
 in clear text once stored. It is possible to store a password
 that has been bcrypt encoded beforehand using, for example, the
 bcrypt-pw transit action.
 
 This field is not returned in GET requests.
 - `password_min_length` (Number) Minimal length of password. Max length is 255.
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `password`: the value is sent to the API but never stored in the Terraform state or plan. Requires `password_wo_version`, and conflicts with `password`. Requires Terraform 1.11 or later.
+- `password_wo_version` (Number) Version of `password_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `password_wo`.
 - `token_auto_bound_cidrs` (String) Automatically set bound-cidrs of token to the host or network
 from where the token was created.
 - `token_bound_cidrs` (List of String) Limit the use of the token to specific subnets. The token will

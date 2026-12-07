@@ -31,10 +31,14 @@ resource "avassa_approle" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
 - `fixed_role_id` (String, Sensitive) The `fixed-role-id` setting can be used to hard-code a `role-id`
 for a role. This is useful when the same image is used by
 multiple tenants, or on multiple systems.
+- `fixed_role_id_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `fixed_role_id`: the value is sent to the API but never stored in the Terraform state or plan. Requires `fixed_role_id_wo_version`, and conflicts with `fixed_role_id`. Requires Terraform 1.11 or later.
+- `fixed_role_id_wo_version` (Number) Version of `fixed_role_id_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `fixed_role_id_wo`.
 - `secret_id_bound_cidrs` (List of String) The `secret-id` is only valid when used from one of the subnets
 configured in this list.
 - `secret_id_num_uses` (Number) Limits the number of times the `secret-id` can be used to authenticate

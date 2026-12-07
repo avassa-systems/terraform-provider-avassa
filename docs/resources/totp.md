@@ -31,6 +31,8 @@ resource "avassa_totp" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `account_name` (String) A unique name associated with the account. Typically
 the users email address is used. The string may not
 contain colon. The only purpose of this string is to
@@ -40,6 +42,8 @@ usage.
 - `digits` (Number) Number of digits to enter as passcode.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
 - `from_url` (String, Sensitive) Setup configuration from a TOTP URL.
+- `from_url_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `from_url`: the value is sent to the API but never stored in the Terraform state or plan. Requires `from_url_wo_version`, and conflicts with `from_url`. Requires Terraform 1.11 or later.
+- `from_url_wo_version` (Number) Version of `from_url_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `from_url_wo`.
 - `issuer` (String) The issuer parameter is a string value indicating the
 provider or service this account is associated with,
 URL-encoded according to RFC 3986. If the issuer
@@ -55,6 +59,8 @@ The string may not contain colon.
 - `passcode32` (String, Sensitive) Optional pre-shared TOTP secret in base32 encoding.
 When supplied, this value is used in place of a randomly
 generated secret.
+- `passcode32_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `passcode32`: the value is sent to the API but never stored in the Terraform state or plan. Requires `passcode32_wo_version`, and conflicts with `passcode32`. Requires Terraform 1.11 or later.
+- `passcode32_wo_version` (Number) Version of `passcode32_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `passcode32_wo`.
 - `period` (String) Re-generation period.
 - `skew` (Number) Number of periods before and after that are considered
 valid, ie a skew of 1 allows codes that were valid one

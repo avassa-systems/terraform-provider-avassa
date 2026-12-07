@@ -47,6 +47,8 @@ resource "avassa_ssh_ca" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `ca_key` (String, Sensitive) CA key supplied in OpenSSH proprietary format, e.g.,
 
 -----BEGIN OPENSSH PRIVATE KEY-----
@@ -58,12 +60,16 @@ EbAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBH1Zk94FK+LGSGNA
 EAAAAgBzKpRmMyXZ4jnSt3ARz0ul6R79AXAr5gQqDAmoFeEKwAAAAOYWpAYm93aWUubG9j
 YWwBAg==
 -----END OPENSSH PRIVATE KEY-----
+- `ca_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `ca_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `ca_key_wo_version`, and conflicts with `ca_key`. Requires Terraform 1.11 or later.
+- `ca_key_wo_version` (Number) Version of `ca_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `ca_key_wo`.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
 - `key_curve` (String) Elliptic curve used when `key-type` is `ecdsa`.
 - `key_size` (Number) Key size in bits used when `key-type` is `rsa`.
 - `key_type` (String) Algorithm used when generating the SSH CA key.
 - `private_key` (String, Sensitive) Private key supplied in OpenSSH proprietary format, or
 -----BEGIN EC/RSA/DSA PRIVATE Key------ PEM format.
+- `private_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `private_key`: the value is sent to the API but never stored in the Terraform state or plan. Requires `private_key_wo_version`, and conflicts with `private_key`. Requires Terraform 1.11 or later.
+- `private_key_wo_version` (Number) Version of `private_key_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `private_key_wo`.
 - `public_key` (String) Public key in OpenSSH public key format.
 
 <a id="nestedatt--distribute"></a>
