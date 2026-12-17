@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -98,12 +99,21 @@ func (r *appResource) Create(ctx context.Context, req resource.CreateRequest, re
 	}
 
 	getResult, err := clients.GetApp(ctx, r.client, plan.Tenant.ValueString(), plan.Name.ValueString())
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -172,12 +182,12 @@ func (r *appResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	}
 
 	getResult, err := clients.GetApp(ctx, r.client, plan.Tenant.ValueString(), string(obj.Name))
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 
@@ -328,7 +338,7 @@ func planToAppSvcsSDK(ctx context.Context, plan *appSvcsCfg) (*model.AppSvcsCfg,
 		result.Mode = plan.Mode.ValueStringPointer()
 	}
 	if !plan.Replicas.IsNull() && !plan.Replicas.IsUnknown() {
-		result.Replicas = plan.Replicas.ValueStringPointer()
+		result.Replicas = model.NewUnionString(plan.Replicas.ValueStringPointer())
 	}
 	if plan.Placement != nil {
 		sub, subDiags := planToAppSvcsPlacementSDK(ctx, plan.Placement)
@@ -402,7 +412,7 @@ func stateFromAppSvcsSDK(ctx context.Context, settings *model.AppSvcsCfg) (appSv
 		state.DelayedShutdown = &sub
 	}
 	state.Mode = types.StringPointerValue(settings.Mode)
-	state.Replicas = types.StringPointerValue(settings.Replicas)
+	state.Replicas = types.StringPointerValue(settings.Replicas.Ptr())
 	if settings.Placement != nil {
 		sub, subDiags := stateFromAppSvcsPlacementSDK(ctx, settings.Placement)
 		diags.Append(subDiags...)
@@ -460,7 +470,7 @@ func planToAppSvcsDelayedShutdownSDK(ctx context.Context, plan *appSvcsDelayedSh
 		result.Timeout = &v
 	}
 	if !plan.MaxNumberOfInstances.IsNull() && !plan.MaxNumberOfInstances.IsUnknown() {
-		result.MaxNumberOfInstances = plan.MaxNumberOfInstances.ValueStringPointer()
+		result.MaxNumberOfInstances = model.NewUnionString(plan.MaxNumberOfInstances.ValueStringPointer())
 	}
 	return result, diags
 }
@@ -478,7 +488,7 @@ func stateFromAppSvcsDelayedShutdownSDK(ctx context.Context, settings *model.App
 	} else {
 		state.Timeout = ava_duration(types.StringNull())
 	}
-	state.MaxNumberOfInstances = types.StringPointerValue(settings.MaxNumberOfInstances)
+	state.MaxNumberOfInstances = types.StringPointerValue(settings.MaxNumberOfInstances.Ptr())
 	return state, diags
 }
 
@@ -853,7 +863,7 @@ func planToAppSvcsVolumesCfgMapItemsSDK(ctx context.Context, plan *appSvcsVolume
 	}
 	result := &model.AppSvcsVolumesCfgMapItemsCfg{}
 
-	result.Name = plan.Name.ValueString()
+	result.Name = model.Cfgmap_file_name(types.String(plan.Name).ValueString())
 	if !types.String(plan.Data).IsNull() && !types.String(plan.Data).IsUnknown() {
 		v := model.Ava_variable_expression(types.String(plan.Data).ValueString())
 		result.Data = &v
@@ -880,7 +890,7 @@ func stateFromAppSvcsVolumesCfgMapItemsSDK(ctx context.Context, settings *model.
 		return state, diags
 	}
 
-	state.Name = types.StringValue(settings.Name)
+	state.Name = cfgmap_file_name(types.StringValue(string(settings.Name)))
 	if settings.Data != nil {
 		state.Data = ava_variable_expression(types.StringValue(string(*settings.Data)))
 	} else {
@@ -1163,7 +1173,7 @@ func planToAppSvcsInitCntrsSDK(ctx context.Context, plan *appSvcsInitCntrsCfg) (
 		result.NoBuiltinInit = plan.NoBuiltinInit.ValueBoolPointer()
 	}
 	if !plan.User.IsNull() && !plan.User.IsUnknown() {
-		result.User = plan.User.ValueStringPointer()
+		result.User = model.NewUnionString(plan.User.ValueStringPointer())
 	}
 	if !types.String(plan.CntrLayerSize).IsNull() && !types.String(plan.CntrLayerSize).IsUnknown() {
 		v := model.Ava_size(types.String(plan.CntrLayerSize).ValueString())
@@ -1263,7 +1273,7 @@ func stateFromAppSvcsInitCntrsSDK(ctx context.Context, settings *model.AppSvcsIn
 		state.Cmd = append(state.Cmd, ava_variable_expression(types.StringValue(string(p))))
 	}
 	state.NoBuiltinInit = types.BoolPointerValue(settings.NoBuiltinInit)
-	state.User = types.StringPointerValue(settings.User)
+	state.User = types.StringPointerValue(settings.User.Ptr())
 	if settings.CntrLayerSize != nil {
 		state.CntrLayerSize = ava_size(types.StringValue(string(*settings.CntrLayerSize)))
 	} else {
@@ -1359,7 +1369,7 @@ func planToAppSvcsInitCntrsMountsFilesSDK(ctx context.Context, plan *appSvcsInit
 	}
 	result := &model.AppSvcsInitCntrsMountsFilesCfg{}
 
-	result.Name = plan.Name.ValueString()
+	result.Name = model.Cfgmap_file_name(types.String(plan.Name).ValueString())
 	if !types.String(plan.MountPath).IsNull() && !types.String(plan.MountPath).IsUnknown() {
 		v := model.Ava_variable_expression(types.String(plan.MountPath).ValueString())
 		result.MountPath = &v
@@ -1375,7 +1385,7 @@ func stateFromAppSvcsInitCntrsMountsFilesSDK(ctx context.Context, settings *mode
 		return state, diags
 	}
 
-	state.Name = types.StringValue(settings.Name)
+	state.Name = cfgmap_file_name(types.StringValue(string(settings.Name)))
 	if settings.MountPath != nil {
 		state.MountPath = ava_variable_expression(types.StringValue(string(*settings.MountPath)))
 	} else {
@@ -1717,7 +1727,7 @@ func planToAppSvcsCntrsSDK(ctx context.Context, plan *appSvcsCntrsCfg) (*model.A
 		result.NoBuiltinInit = plan.NoBuiltinInit.ValueBoolPointer()
 	}
 	if !plan.User.IsNull() && !plan.User.IsUnknown() {
-		result.User = plan.User.ValueStringPointer()
+		result.User = model.NewUnionString(plan.User.ValueStringPointer())
 	}
 	if !types.String(plan.CntrLayerSize).IsNull() && !types.String(plan.CntrLayerSize).IsUnknown() {
 		v := model.Ava_size(types.String(plan.CntrLayerSize).ValueString())
@@ -1826,7 +1836,7 @@ func stateFromAppSvcsCntrsSDK(ctx context.Context, settings *model.AppSvcsCntrsC
 		state.Cmd = append(state.Cmd, ava_variable_expression(types.StringValue(string(p))))
 	}
 	state.NoBuiltinInit = types.BoolPointerValue(settings.NoBuiltinInit)
-	state.User = types.StringPointerValue(settings.User)
+	state.User = types.StringPointerValue(settings.User.Ptr())
 	if settings.CntrLayerSize != nil {
 		state.CntrLayerSize = ava_size(types.StringValue(string(*settings.CntrLayerSize)))
 	} else {
@@ -1930,7 +1940,7 @@ func planToAppSvcsCntrsMountsFilesSDK(ctx context.Context, plan *appSvcsCntrsMou
 	}
 	result := &model.AppSvcsCntrsMountsFilesCfg{}
 
-	result.Name = plan.Name.ValueString()
+	result.Name = model.Cfgmap_file_name(types.String(plan.Name).ValueString())
 	if !types.String(plan.MountPath).IsNull() && !types.String(plan.MountPath).IsUnknown() {
 		v := model.Ava_variable_expression(types.String(plan.MountPath).ValueString())
 		result.MountPath = &v
@@ -1946,7 +1956,7 @@ func stateFromAppSvcsCntrsMountsFilesSDK(ctx context.Context, settings *model.Ap
 		return state, diags
 	}
 
-	state.Name = types.StringValue(settings.Name)
+	state.Name = cfgmap_file_name(types.StringValue(string(settings.Name)))
 	if settings.MountPath != nil {
 		state.MountPath = ava_variable_expression(types.StringValue(string(*settings.MountPath)))
 	} else {
@@ -3157,7 +3167,7 @@ func planToAppSvcsVmMountsFilesSDK(ctx context.Context, plan *appSvcsVmMountsFil
 	}
 	result := &model.AppSvcsVmMountsFilesCfg{}
 
-	result.Name = plan.Name.ValueString()
+	result.Name = model.Cfgmap_file_name(types.String(plan.Name).ValueString())
 	if !types.String(plan.MountPath).IsNull() && !types.String(plan.MountPath).IsUnknown() {
 		v := model.Ava_variable_expression(types.String(plan.MountPath).ValueString())
 		result.MountPath = &v
@@ -3173,7 +3183,7 @@ func stateFromAppSvcsVmMountsFilesSDK(ctx context.Context, settings *model.AppSv
 		return state, diags
 	}
 
-	state.Name = types.StringValue(settings.Name)
+	state.Name = cfgmap_file_name(types.StringValue(string(settings.Name)))
 	if settings.MountPath != nil {
 		state.MountPath = ava_variable_expression(types.StringValue(string(*settings.MountPath)))
 	} else {

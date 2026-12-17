@@ -41,7 +41,8 @@ usage.
 - `algorithm` (String) Hash algorithm used to derive the TOTP code.
 - `digits` (Number) Number of digits to enter as passcode.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
-- `from_url` (String, Sensitive) Setup configuration from a TOTP URL.
+- `from_url` (String, Sensitive) Setup configuration from a TOTP URL. The secret in the
+URL can be without the `=` padding and in lower case.
 - `from_url_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `from_url`: the value is sent to the API but never stored in the Terraform state or plan. Requires `from_url_wo_version`, and conflicts with `from_url`. Requires Terraform 1.11 or later.
 - `from_url_wo_version` (Number) Version of `from_url_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `from_url_wo`.
 - `issuer` (String) The issuer parameter is a string value indicating the
@@ -59,6 +60,11 @@ The string may not contain colon.
 - `passcode32` (String, Sensitive) Optional pre-shared TOTP secret in base32 encoding.
 When supplied, this value is used in place of a randomly
 generated secret.
+
+The secret can be given as authenticator apps write it:
+with or without the `=` padding, in upper or lower case,
+and in groups with spaces between them. It is stored, and
+shown in the URL, in upper case with its padding.
 - `passcode32_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only variant of `passcode32`: the value is sent to the API but never stored in the Terraform state or plan. Requires `passcode32_wo_version`, and conflicts with `passcode32`. Requires Terraform 1.11 or later.
 - `passcode32_wo_version` (Number) Version of `passcode32_wo`. Terraform cannot detect changes to a write-only value, so change this value (for example, increment it) to send a new `passcode32_wo`.
 - `period` (String) Re-generation period.

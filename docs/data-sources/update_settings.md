@@ -50,9 +50,58 @@ will be used).  If set to false, then wait exactly
 
 Read-Only:
 
+- `additional` (Attributes List) Other images that the Control Tower fetches from the update
+registry, with the same authentication and at the same times
+as the supd and ui images.
+
+An image is stored in the system tenant's image registry in
+`local-repository`, only under the tag it is fetched with,
+`tag` or by default `../../tag`. A system tenant application
+uses it by that name and tag with a leading `/`, which means
+that it is never pulled from an external registry, for
+example:
+
+```
+image: /control-tower/os-upgrade:2026.5.0
+```
+
+This requires `tag` to be `2026.5.0`. An application that
+instead uses the default tag `latest` gets the image that is
+current when a site pulls it, and different sites can run
+different images.
+
+Since applications use `local-repository`, `repository` can
+be changed, for example to fetch from a mirror of the update
+registry, without changing the applications.
+
+The last `keep` images fetched are also tagged `1` (the
+current one) to `keep`, each image once, so that an earlier
+image is still there if `tag` is changed back. All other
+images in the repository are deleted, unless a system tenant
+application, or an earlier version of one, refers to them.
+
+The tag cannot be numeric, since the numbered tags are used
+to keep earlier images.
+
+Removing an entry stops fetching images for it but leaves its
+images in the registry. Delete them with `supctl do
+image-registry repositories <local-repository> delete`. (see [below for nested schema](#nestedatt--images--additional))
 - `supctl` (Attributes) supctl (see [below for nested schema](#nestedatt--images--supctl))
 - `supd` (Attributes) supd (see [below for nested schema](#nestedatt--images--supd))
 - `ui` (Attributes) ui (see [below for nested schema](#nestedatt--images--ui))
+
+<a id="nestedatt--images--additional"></a>
+### Nested Schema for `images.additional`
+
+Read-Only:
+
+- `keep` (Number) keep
+- `local_repository` (String) The repository in the system tenant's image registry.
+- `repository` (String) The repository in the update registry. By default
+`local-repository`.
+- `tag` (String) By default use ../../../tag but if set here use this tag
+when looking for new images.
+
 
 <a id="nestedatt--images--supctl"></a>
 ### Nested Schema for `images.supctl`

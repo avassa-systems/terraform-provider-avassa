@@ -65,6 +65,11 @@ to allow all containers in a service access, or
 to allow all containers in all services in an application
 access.
 
+Init containers count as containers: an init container is
+matched by its name in the container position, i.e.
+`<application>.<service>.<init-container>`, and is included
+when the container part is left out.
+
 The special value `*` indicates that all applications have access.
 - `allow_config_access` (Attributes List) Allow configuration objects at the listed configuration paths
 to read this secret. An entry grants the owning tenant;

@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -109,12 +110,21 @@ func (r *kubernetesRoleResource) Create(ctx context.Context, req resource.Create
 	}
 
 	getResult, err := clients.GetKubernetesRole(ctx, r.client, plan.Kubernetes.ValueString(), types.String(plan.Name).ValueString())
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -222,12 +232,12 @@ func (r *kubernetesRoleResource) Update(ctx context.Context, req resource.Update
 	}
 
 	getResult, err := clients.GetKubernetesRole(ctx, r.client, plan.Kubernetes.ValueString(), string(obj.Name))
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 

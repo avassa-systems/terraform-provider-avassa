@@ -37,12 +37,16 @@ site profile settings created by site provider tenant(s).
 and categorize (scope and select) objects.
 
 In addition to the configured labels, all labels configured
-by the site provider, and the system-provided labels in the
+by the site provider, on the site and on the site's areas,
+and the system-provided labels in the
 list below are added by the system to the operational state,
 which means that they are available for matching.
 
   - system/name: contains the value of the site's name
   - system/type: contains the value of the site's type
+  - system/area: contains the values of the site's
+    `area-path`, i.e., the site's area and each of its
+    ancestor areas
 
 ## Import
 

@@ -29,7 +29,10 @@ output "tls_ca_name" {
 
 ### Required
 
-- `name` (String) Unique name of this TLS CA within the tenant.
+- `name` (String) Unique name of this TLS CA within the tenant. The name is a
+segment of the CA's REST path, so a new CA's name can not
+contain /, ?, #, \, % or a control character, and can not be
+. or ..
 
 ### Read-Only
 
@@ -184,9 +187,11 @@ use the standard classical groups only.
 
 This leaf-list takes effect when set on the api-root CA:
 it becomes the server-side group preference of the
-Control Tower API and EST endpoints, applied to the
-running listeners within about a minute of the change
-(no restart needed, existing connections unaffected).
+Control Tower API, EST and image registry (port 4848)
+endpoints, applied to the running listeners within about
+a minute of the change. No restart is needed and existing
+connections are unaffected; new connections are refused
+for a moment while each listener is updated.
 Because the server's preference order decides the
 negotiated group, peers that support the preferred group
 switch to it on their next handshake. On other CAs the

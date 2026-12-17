@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -71,12 +72,21 @@ func (r *transformRoleResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	getResult, err := clients.GetTransformRole(ctx, r.client, types.String(plan.Name).ValueString())
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -161,12 +171,12 @@ func (r *transformRoleResource) Update(ctx context.Context, req resource.UpdateR
 	}
 
 	getResult, err := clients.GetTransformRole(ctx, r.client, string(obj.Name))
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 

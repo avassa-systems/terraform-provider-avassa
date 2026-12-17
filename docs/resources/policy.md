@@ -43,7 +43,14 @@ When multiple policies are assigned, a capability is allowed
 if any one of them allows it, in whatever order they are
 assigned.  A `reject` in one policy does not take away what
 another policy allows.  If no policy allows the capability,
-the request is rejected. (see [below for nested schema](#nestedatt--capabilities))
+the request is rejected.
+
+The `container-*` capabilities named after a linux capability
+govern the `additional-capabilities` of a container, and
+`container-sys-nice` also its `max-realtime-priority`. They do
+not take anything away: a container always has the container
+engine's default set of linux capabilities, which includes for
+example `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_SETUID`. (see [below for nested schema](#nestedatt--capabilities))
 - `rest_api` (Attributes) Policy that is applied for requests to the REST API.
 
 Policies are checked in a non-defined order. If any
@@ -74,6 +81,9 @@ Use with extreme care.
 `CAP_AUDIT_WRITE`.
 
 Use with extreme care.
+
+Docker grants this capability to every container by
+default, whatever the policy says; Podman does not.
 - `container_block_suspend` (String) Allows a tenant to start a container with the linux capability
 `CAP_BLOCK_SUSPEND`.
 
@@ -82,10 +92,16 @@ Use with extreme care.
 `CAP_CHOWN`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_dac_override` (String) Allows a tenant to start a container with the linux capability
 `CAP_DAC_OVERRIDE`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_dac_read_search` (String) Allows a tenant to start a container with the linux capability
 `CAP_DAC_READ_SEARCH`.
 
@@ -96,10 +112,16 @@ e.g. SELinux, AppArmor.
 `CAP_FOWNER`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_fsetid` (String) Allows a tenant to start a container with the linux capability
 `CAP_FSETID`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_host_user_namespace` (String) Allows a tenant to run a container in the host user namespace.
 - `container_ipc_lock` (String) Allows a tenant to start a container with the linux capability
 `CAP_IPC_LOCK`.
@@ -113,6 +135,9 @@ Use with extreme care.
 `CAP_KILL`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_lease` (String) Allows a tenant to start a container with the linux capability
 `CAP_LEASE`.
 
@@ -133,6 +158,9 @@ Use with extreme care.
 `CAP_MKNOD`.
 
 Use with extreme care.
+
+Docker grants this capability to every container by
+default, whatever the policy says; Podman does not.
 - `container_net_admin` (String) Allows a tenant to start a container with the linux capability
 `CAP_NET_ADMIN`.
 
@@ -141,6 +169,9 @@ Use with extreme care.
 `CAP_NET_BIND_SERVICE`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_net_broadcast` (String) Allows a tenant to start a container with the linux capability
 `CAP_NET_BROADCAST`.
 
@@ -149,22 +180,37 @@ Use with extreme care.
 `CAP_NET_RAW`.
 
 Use with extreme care.
+
+Docker grants this capability to every container by
+default, whatever the policy says; Podman does not.
 - `container_setfcap` (String) Allows a tenant to start a container with the linux capability
 `CAP_SETFCAP`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_setgid` (String) Allows a tenant to start a container with the linux capability
 `CAP_SETGID`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_setpcap` (String) Allows a tenant to start a container with the linux capability
 `CAP_SETPCAP`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_setuid` (String) Allows a tenant to start a container with the linux capability
 `CAP_SETUID`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_sys_admin` (String) Allows a tenant to start a container with the linux capability
 `CAP_SYS_ADMIN`.
 
@@ -177,6 +223,9 @@ Use with extreme care.
 `CAP_SYS_CHROOT`.
 
 Use with extreme care.
+
+The container engine grants this capability to every
+container by default, whatever the policy says.
 - `container_sys_module` (String) Allows a tenant to start a container with the linux capability
 `CAP_SYS_MODULE`.
 

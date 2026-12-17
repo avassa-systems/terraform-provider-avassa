@@ -3,11 +3,14 @@
 package provider
 
 import (
+	"context"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	eschema "github.com/hashicorp/terraform-plugin-framework/ephemeral/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -18,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -162,6 +166,8 @@ type sbox_cipher_key_type = types.String
 type sbox_cipher_key_curve = types.String
 
 type image_image_state = types.String
+
+type cfgmap_file_name = types.String
 
 type app_application_summary_oper_status = types.String
 
@@ -466,7 +472,7 @@ type appSvcsCntrsMountsCfg struct {
 }
 
 type appSvcsCntrsMountsFilesCfg struct {
-	Name      types.String            `tfsdk:"name"`
+	Name      cfgmap_file_name        `tfsdk:"name"`
 	MountPath ava_variable_expression `tfsdk:"mount_path"`
 }
 
@@ -642,7 +648,7 @@ type appSvcsInitCntrsMountsCfg struct {
 }
 
 type appSvcsInitCntrsMountsFilesCfg struct {
-	Name      types.String            `tfsdk:"name"`
+	Name      cfgmap_file_name        `tfsdk:"name"`
 	MountPath ava_variable_expression `tfsdk:"mount_path"`
 }
 
@@ -836,7 +842,7 @@ type appSvcsVmMountsCfg struct {
 }
 
 type appSvcsVmMountsFilesCfg struct {
-	Name      types.String            `tfsdk:"name"`
+	Name      cfgmap_file_name        `tfsdk:"name"`
 	MountPath ava_variable_expression `tfsdk:"mount_path"`
 }
 
@@ -933,7 +939,7 @@ type appSvcsVolumesCfgMapCfg struct {
 
 type appSvcsVolumesCfgMapItemsCfg struct {
 	Data          ava_variable_expression `tfsdk:"data"`
-	Name          types.String            `tfsdk:"name"`
+	Name          cfgmap_file_name        `tfsdk:"name"`
 	DataVerbatim  types.String            `tfsdk:"data_verbatim"`
 	FileMode      ava_file_mode           `tfsdk:"file_mode"`
 	FileOwnership ava_uid_gid             `tfsdk:"file_ownership"`
@@ -1017,6 +1023,25 @@ type approleTokenSpiffeX509Cfg struct {
 	ClientExtUsage             types.Bool   `tfsdk:"client_ext_usage"`
 	CodeSigningExtUsage        types.Bool   `tfsdk:"code_signing_ext_usage"`
 	FullAuthorityKeyIdentifier types.Bool   `tfsdk:"full_authority_key_identifier"`
+}
+
+type areaCfg struct {
+	Name            ava_name         `tfsdk:"name"`
+	DescriptiveName types.String     `tfsdk:"descriptive_name"`
+	Description     types.String     `tfsdk:"description"`
+	ParentArea      types.String     `tfsdk:"parent_area"`
+	Labels          types.Map        `tfsdk:"labels"`
+	Location        *areaLocationCfg `tfsdk:"location"`
+}
+
+type areaLocationCfg struct {
+	Latitude    types.Float64 `tfsdk:"latitude"`
+	Longitude   types.Float64 `tfsdk:"longitude"`
+	Description types.String  `tfsdk:"description"`
+}
+
+type assignedAreaCfg struct {
+	Name types.String `tfsdk:"name"`
 }
 
 type assignedSiteCfg struct {
@@ -1712,6 +1737,7 @@ type siteCfg struct {
 	Name                          ava_name                            `tfsdk:"name"`
 	DescriptiveName               types.String                        `tfsdk:"descriptive_name"`
 	Type                          sys_site_type                       `tfsdk:"type"`
+	Area                          types.String                        `tfsdk:"area"`
 	Location                      *siteLocationCfg                    `tfsdk:"location"`
 	Description                   types.String                        `tfsdk:"description"`
 	Labels                        types.Map                           `tfsdk:"labels"`
@@ -1729,6 +1755,7 @@ type siteCfg struct {
 	Cluster                       *siteClusterCfg                     `tfsdk:"cluster"`
 	SystemResourceProfile         types.String                        `tfsdk:"system_resource_profile"`
 	IngressAllocationMethod       types.String                        `tfsdk:"ingress_allocation_method"`
+	Mdns                          *siteMdnsCfg                        `tfsdk:"mdns"`
 	IngressDhcpClientFqdnOption   *siteIngressDhcpClientFqdnOptionCfg `tfsdk:"ingress_dhcp_client_fqdn_option"`
 	IngressIpv4AddressRanges      []siteIngressIpv4AddressRangesCfg   `tfsdk:"ingress_ipv4_address_ranges"`
 	IngressDhcpClientIdSitePrefix ava_name                            `tfsdk:"ingress_dhcp_client_id_site_prefix"`
@@ -1811,6 +1838,23 @@ type siteLocationCfg struct {
 	Latitude    types.Float64 `tfsdk:"latitude"`
 	Longitude   types.Float64 `tfsdk:"longitude"`
 	Description types.String  `tfsdk:"description"`
+}
+
+type siteMdnsCfg struct {
+	Publish *siteMdnsPublishCfg `tfsdk:"publish"`
+	Lookup  *siteMdnsLookupCfg  `tfsdk:"lookup"`
+}
+
+type siteMdnsLookupCfg struct {
+	Enabled types.Bool       `tfsdk:"enabled"`
+	Domain  inet_domain_name `tfsdk:"domain"`
+}
+
+type siteMdnsPublishCfg struct {
+	Enabled    types.Bool   `tfsdk:"enabled"`
+	Hostname   types.Bool   `tfsdk:"hostname"`
+	Apps       types.Bool   `tfsdk:"applications"`
+	IncludeTnt types.String `tfsdk:"include_tenant"`
 }
 
 type siteMetadataCfg struct {
@@ -2090,11 +2134,29 @@ type systemSettingsSiteDefaultsCfg struct {
 	IngressAllocationMethod     types.String                                              `tfsdk:"ingress_allocation_method"`
 	IngressDhcpClientFqdnOption *systemSettingsSiteDefaultsIngressDhcpClientFqdnOptionCfg `tfsdk:"ingress_dhcp_client_fqdn_option"`
 	ParentClusterAddress        *systemSettingsSiteDefaultsParentClusterAddressCfg        `tfsdk:"parent_cluster_address"`
+	Mdns                        *systemSettingsSiteDefaultsMdnsCfg                        `tfsdk:"mdns"`
 }
 
 type systemSettingsSiteDefaultsIngressDhcpClientFqdnOptionCfg struct {
 	Enabled        types.Bool `tfsdk:"enabled"`
 	LegacyEncoding types.Bool `tfsdk:"legacy_encoding"`
+}
+
+type systemSettingsSiteDefaultsMdnsCfg struct {
+	Publish *systemSettingsSiteDefaultsMdnsPublishCfg `tfsdk:"publish"`
+	Lookup  *systemSettingsSiteDefaultsMdnsLookupCfg  `tfsdk:"lookup"`
+}
+
+type systemSettingsSiteDefaultsMdnsLookupCfg struct {
+	Enabled types.Bool       `tfsdk:"enabled"`
+	Domain  inet_domain_name `tfsdk:"domain"`
+}
+
+type systemSettingsSiteDefaultsMdnsPublishCfg struct {
+	Enabled    types.Bool   `tfsdk:"enabled"`
+	Hostname   types.Bool   `tfsdk:"hostname"`
+	Apps       types.Bool   `tfsdk:"applications"`
+	IncludeTnt types.String `tfsdk:"include_tenant"`
 }
 
 type systemSettingsSiteDefaultsOsUpgradeWindowsCfg struct {
@@ -2502,10 +2564,18 @@ type updateSettingsCheckCfg struct {
 	Randomize types.Bool   `tfsdk:"randomize"`
 }
 
+type updateSettingsImgsAdditionalCfg struct {
+	LocalRepo rg_repository_string `tfsdk:"local_repository"`
+	Repo      rg_repository_string `tfsdk:"repository"`
+	Tag       rg_tag               `tfsdk:"tag"`
+	Keep      types.Int32          `tfsdk:"keep"`
+}
+
 type updateSettingsImgsCfg struct {
-	Supd   *updateSettingsImgsSupdCfg   `tfsdk:"supd"`
-	Supctl *updateSettingsImgsSupctlCfg `tfsdk:"supctl"`
-	Ui     *updateSettingsImgsUiCfg     `tfsdk:"ui"`
+	Supd       *updateSettingsImgsSupdCfg        `tfsdk:"supd"`
+	Supctl     *updateSettingsImgsSupctlCfg      `tfsdk:"supctl"`
+	Ui         *updateSettingsImgsUiCfg          `tfsdk:"ui"`
+	Additional []updateSettingsImgsAdditionalCfg `tfsdk:"additional"`
 }
 
 type updateSettingsImgsSupctlCfg struct {
@@ -2750,79 +2820,6 @@ type volgaWebhookVariablesValueFromVaultSecretCfg struct {
 	Key     ava_variable_expression `tfsdk:"key"`
 }
 
-var volgaInfraCfgResourceSchema = rschema.Schema{
-	MarkdownDescription: "FIXME.",
-	Attributes: map[string]rschema.Attribute{
-		"name": rschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "name",
-			PlanModifiers: []planmodifier.String{
-				stringplanmodifier.RequiresReplace(),
-			},
-		},
-		"chunks": rschema.Int64Attribute{
-			Optional:            true,
-			Computed:            true,
-			MarkdownDescription: "chunks",
-			PlanModifiers: []planmodifier.Int64{
-				int64planmodifier.UseStateForUnknown(),
-			},
-		},
-		"persistence": rschema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			MarkdownDescription: "Whether the infra messages are persisted on disk or just in\nram. Cannot be changed after the infra is created.",
-			Validators: []validator.String{
-				stringvalidator.OneOf("disk", "ram"),
-			},
-			PlanModifiers: []planmodifier.String{
-				stringplanmodifier.UseStateForUnknown(),
-			},
-		},
-		"format": rschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "The format of messages on this infra. Cannot be changed after\nthe infra is created.",
-			Validators: []validator.String{
-				stringvalidator.OneOf("string", "json"),
-			},
-		},
-		"allow_stitch": rschema.BoolAttribute{
-			Optional:            true,
-			Computed:            true,
-			MarkdownDescription: "Allow messages on this infra to be passed from site to\nsite via the Control Tower",
-			PlanModifiers: []planmodifier.Bool{
-				boolplanmodifier.UseStateForUnknown(),
-			},
-		},
-	},
-}
-
-var volgaInfraCfgDatasourceSchema = dschema.Schema{
-	MarkdownDescription: "FIXME.",
-	Attributes: map[string]dschema.Attribute{
-		"name": dschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "name",
-		},
-		"chunks": dschema.Int64Attribute{
-			Computed:            true,
-			MarkdownDescription: "chunks",
-		},
-		"persistence": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Whether the infra messages are persisted on disk or just in\nram. Cannot be changed after the infra is created.",
-		},
-		"format": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "The format of messages on this infra. Cannot be changed after\nthe infra is created.",
-		},
-		"allow_stitch": dschema.BoolAttribute{
-			Computed:            true,
-			MarkdownDescription: "Allow messages on this infra to be passed from site to\nsite via the Control Tower",
-		},
-	},
-}
-
 var otelLogExporterCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Exports messages from a set of Volga topics to an OpenTelemetry\ncollector as OTLP logs. Each message becomes one OTLP log record.\nRecords are collected into batches before being exported.\nA batch is exported when its number of records reaches\n`max-batch-records`, when the `max-batch-delay` timer expires, or\nwhen the batch size exceeds 3 MiB, whichever comes first.\n\nThe topics to export from are selected with `topics` and\n`topic-patterns`. For example, use `^system:container-logs:` to\nexport the logs of every container the tenant runs on the site.\n\nThe translation from volga message into OTLP log record is mostly\nautomatic with two important exceptions: the `severityText`\nand `body` fields. These are both customizable through the `body`\nand `severity-text` parameters which are configurable strings that\ncan contain variables and regular expressions that extract values\nfrom volga messages.\n\nVariables can contain values from within Volga messages or vault\nsecrets. These are defined in the `variables` list. Aside from the\n`variables` list, the entire Volga message is always available as the\nvariable `MSG`, the topic name as `TOPIC`, and the top-level fields\nof the message as `MSG_HOST`, `MSG_MTIME`, `MSG_ORIGIN`, `MSG_PAYLOAD`,\n`MSG_PRODUCER_NAME`, `MSG_REMAIN`, `MSG_SEQNO`, and `MSG_TIME`.\n\nThe following system-defined variables are also available:\n\n- SYS_DNS_ZONES\n  Available if the tenant has configured DNS zones.  This\n  is an array of the DNS zones defined for the tenant.\n  The domain of a specific named zone is accessed with\n  the syntax `${SYS_DNS_ZONES[name]}`.  A zone named `default`\n  is always available, and contains the default domain for this\n  tenant. It is accessed using `${SYS_DNS_ZONES[default]}`.\n- SYS_GLOBAL_DOMAIN\n  Contains the name of the top level domain used by all\n  sites in the environment.\n- SYS_SITE\n  Contains the name of the site where the exporter is running.\n- SYS_SITE_LABELS\n  This is an array of all labels defined on the site.\n  The value of a specific label is accessed with the\n  syntax `${SYS_SITE_LABELS[label]}`.  If the label has\n  multiple values, it expands to a comma-separated string\n  of these values.  It is an error if no label is given,\n  or if the label doesn't exist.\n- SYS_TENANT\n  Contains the name of the tenant.",
 	Attributes: map[string]rschema.Attribute{
@@ -2952,6 +2949,7 @@ var otelLogExporterCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Path appended to `base-url` when posting logs.\nNot used when `protocol` is `grpc`.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("url")},
 			},
 		},
 		"url": rschema.StringAttribute{
@@ -3623,6 +3621,7 @@ var otelMetricExporterCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Path appended to `base-url` when posting metrics.\nNot used when `protocol` is `grpc`.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("url")},
 			},
 		},
 		"url": rschema.StringAttribute{
@@ -4651,6 +4650,79 @@ var volgaWebhookCfgEphemeralSchema = eschema.Schema{
 	},
 }
 
+var volgaInfraCfgResourceSchema = rschema.Schema{
+	MarkdownDescription: "FIXME.",
+	Attributes: map[string]rschema.Attribute{
+		"name": rschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.RequiresReplace(),
+			},
+		},
+		"chunks": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "chunks",
+			PlanModifiers: []planmodifier.Int64{
+				int64planmodifier.UseStateForUnknown(),
+			},
+		},
+		"persistence": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Whether the infra messages are persisted on disk or just in\nram. Cannot be changed after the infra is created.",
+			Validators: []validator.String{
+				stringvalidator.OneOf("disk", "ram"),
+			},
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"format": rschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "The format of messages on this infra. Cannot be changed after\nthe infra is created.",
+			Validators: []validator.String{
+				stringvalidator.OneOf("string", "json"),
+			},
+		},
+		"allow_stitch": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Allow messages on this infra to be passed from site to\nsite via the Control Tower",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+	},
+}
+
+var volgaInfraCfgDatasourceSchema = dschema.Schema{
+	MarkdownDescription: "FIXME.",
+	Attributes: map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+		"chunks": dschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "chunks",
+		},
+		"persistence": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Whether the infra messages are persisted on disk or just in\nram. Cannot be changed after the infra is created.",
+		},
+		"format": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The format of messages on this infra. Cannot be changed after\nthe infra is created.",
+		},
+		"allow_stitch": dschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Allow messages on this infra to be passed from site to\nsite via the Control Tower",
+		},
+	},
+}
+
 var appMetadataCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "app metadata cfg resource schema",
 	Attributes: map[string]rschema.Attribute{
@@ -4924,7 +4996,7 @@ var appCfgResourceSchema = rschema.Schema{
 									Attributes: map[string]rschema.Attribute{
 										"reference": rschema.StringAttribute{
 											Required:            true,
-											MarkdownDescription: "The reference to an OCI artifact, in the\n[registry/]repository[:tag][@digest] format.  If the artifact\nreference begins with a registry address, an automatic pull\nfrom that registry will be attempted.\n\nWithout a registry name the remote registry configured under\n`/image-registry/settings/default-remote-registry` will be used, and\nif that is not configured the artifact has to be manually pushed\nto the system before the application can be scheduled.\n\nAn artifact reference that begins with a `/` is a repository\nname in this system's own registry: no part of it is read as\na registry address, and no pull is attempted. Use this to\nrefer to an artifact that was pushed to a repository whose\nfirst component looks like a hostname, for example\n`/docker.io/myartifact:v1`.\n\nThe reference must point to one of the following:\n\n- A file artifact, with the artifact type\n  `application/vnd.avassa.file.v1` and a single layer. The\n  volume is the layer's content, mounted as a file.\n- A bundle artifact, with the artifact type\n  `application/vnd.avassa.bundle.v1`. The volume is a\n  directory with one file per layer, named by the layer's\n  `org.opencontainers.image.title` annotation. Layers\n  without a title are ignored.\n- A container image with a single layer. The volume is a\n  directory with the layer's content extracted.\n\nIn a file or a bundle artifact, the file mode of a file is\ntaken from the layer's `io.avassa.file.mode` annotation,\ngiven as three or four octal digits, for example `0755`.\nWithout the annotation the mode is `0444`.  The setuid,\nsetgid and sticky bits are ignored.  A layer with a\n`+gzip` or `+zstd` media type suffix is decompressed.\n\nIf the reference points to an image index with several\nmanifests, the first manifest that matches the host's\nplatform and is one of the above is used.\n\nIf the artifact refers to a tag, then the system resolves\nthe tag to the corresponding artifact hash before\ndistributing the application to the edge sites. This\nensures that all sites have the same version of the artifact.\n\nIf the tag is moved to a new artifact hash in the\nrepository, and the new artifact is pushed to the system,\nthe application will not use the new artifact, unless the\napplication's version is updated, or the application doesn't\nhave a version specified.",
+											MarkdownDescription: "The reference to an OCI artifact, in the\n[registry/]repository[:tag][@digest] format.  If the artifact\nreference begins with a registry address, an automatic pull\nfrom that registry will be attempted.\n\nWithout a registry name the remote registry configured under\n`/image-registry/settings/default-remote-registry` will be used, and\nif that is not configured the artifact has to be manually pushed\nto the system before the application can be scheduled.\n\nAn artifact reference that begins with a `/` is a repository\nname in this system's own registry: no part of it is read as\na registry address, and no pull is attempted. Use this to\nrefer to an artifact that was pushed to a repository whose\nfirst component looks like a hostname, for example\n`/docker.io/myartifact:v1`.\n\nThe reference must point to one of the following:\n\n- A file artifact, with the artifact type\n  `application/vnd.avassa.file.v1` and a single layer. The\n  volume is the layer's content, mounted as a file.\n- A bundle artifact, with the artifact type\n  `application/vnd.avassa.bundle.v1`. The volume is a\n  directory with one file per layer, at the path given by\n  the layer's `org.opencontainers.image.title` annotation,\n  for example `weights/model.safetensors`. Layers without\n  a title are ignored.\n- A model artifact of the ModelPack specification, with\n  the artifact type\n  `application/vnd.cncf.model.manifest.v1+json`, or of its\n  predecessor, `application/vnd.cnai.model.manifest.v1+json`.\n  The volume is a directory with the model's files.  A\n  layer with a `.raw` media type is a file, at the path\n  given by the layer's `org.cncf.model.filepath` (or\n  `org.cnai.model.filepath`) annotation, or else by its\n  `org.opencontainers.image.title` annotation.  A `.raw`\n  layer with neither annotation is ignored.  A layer with\n  a `.tar`, `.tar+gzip` or `.tar+zstd` media type is a tar\n  archive that is extracted into the directory; it may\n  only contain regular files and directories, and it must\n  not replace a file of another layer.\n- A model in the format of Docker Model Runner, with the\n  config media type\n  `application/vnd.docker.ai.model.config.v0.2+json` or\n  `application/vnd.docker.ai.model.config.v0.1+json`.\n- A container image. The volume is a directory with the\n  image's filesystem: its layers are extracted bottom to\n  top, with the ownership of their tar headers.  Symbolic\n  links are kept as they are, and are resolved in the\n  container that mounts the volume.  Special files are\n  rejected.\n\nThe volume is always mounted read-only.  A file's mode\nonly decides which users can read and execute it.  It is\n`0444` unless the artifact gives one: the layer's\n`io.avassa.file.mode` annotation in a file or a bundle\nartifact, for example `0755`, the `mode` in the\n`org.cncf.model.file.metadata+json` annotation of a file\nlayer in a model artifact, or the tar header of a file in\na tar layer or a container image.  The setuid and setgid\nbits are dropped.\n\nIn a file or a bundle artifact, a layer with a `+gzip` or\n`+zstd` media type suffix is decompressed.\n\nA path in a bundle or a model artifact is relative, and\nmust not contain `.` or `..` components.  The directories\non the path are created with mode `0755`.\n\nIf the reference points to an image index with several\nmanifests, the first manifest that matches the host's\nplatform and is one of the above is used.\n\nIf the artifact refers to a tag, then the system resolves\nthe tag to the corresponding artifact hash before\ndistributing the application to the edge sites. This\nensures that all sites have the same version of the artifact.\n\nIf the tag is moved to a new artifact hash in the\nrepository, and the new artifact is pushed to the system,\nthe application will not use the new artifact, unless the\napplication's version is updated, or the application doesn't\nhave a version specified.",
 										},
 										"file_ownership": rschema.StringAttribute{
 											Optional:            true,
@@ -5019,7 +5091,7 @@ var appCfgResourceSchema = rschema.Schema{
 													Attributes: map[string]rschema.Attribute{
 														"name": rschema.StringAttribute{
 															Required:            true,
-															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 															PlanModifiers: []planmodifier.String{
 																stringplanmodifier.RequiresReplace(),
 															},
@@ -5044,7 +5116,7 @@ var appCfgResourceSchema = rschema.Schema{
 								"additional_capabilities": rschema.ListAttribute{
 									ElementType:         types.StringType,
 									Optional:            true,
-									MarkdownDescription: "Grant the container additional capabilities.",
+									MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 								},
 								"devices": rschema.SingleNestedAttribute{
 									Optional:            true,
@@ -5272,7 +5344,7 @@ var appCfgResourceSchema = rschema.Schema{
 													Attributes: map[string]rschema.Attribute{
 														"name": rschema.StringAttribute{
 															Required:            true,
-															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 															PlanModifiers: []planmodifier.String{
 																stringplanmodifier.RequiresReplace(),
 															},
@@ -5297,7 +5369,7 @@ var appCfgResourceSchema = rschema.Schema{
 								"additional_capabilities": rschema.ListAttribute{
 									ElementType:         types.StringType,
 									Optional:            true,
-									MarkdownDescription: "Grant the container additional capabilities.",
+									MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 								},
 								"devices": rschema.SingleNestedAttribute{
 									Optional:            true,
@@ -5774,7 +5846,7 @@ var appCfgResourceSchema = rschema.Schema{
 												Attributes: map[string]rschema.Attribute{
 													"name": rschema.StringAttribute{
 														Required:            true,
-														MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+														MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 														PlanModifiers: []planmodifier.String{
 															stringplanmodifier.RequiresReplace(),
 														},
@@ -5799,7 +5871,7 @@ var appCfgResourceSchema = rschema.Schema{
 							"additional_capabilities": rschema.ListAttribute{
 								ElementType:         types.StringType,
 								Optional:            true,
-								MarkdownDescription: "Grant the container additional capabilities.",
+								MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 							},
 							"devices": rschema.SingleNestedAttribute{
 								Optional:            true,
@@ -6223,7 +6295,7 @@ var appCfgResourceSchema = rschema.Schema{
 									},
 									"dns_records": rschema.SingleNestedAttribute{
 										Optional:            true,
-										MarkdownDescription: "A list of records that should be added when this\nservice instance is `ready`.  Records must be\nexplicitly added to pre-configured domains (configured\nunder `/dns/zones` - the domain `default` is always\npresent and does not have to be configured).  Records\nthat refer to a non-existing domain will be dropped\nwith a warning.",
+										MarkdownDescription: "A list of records that should be added when this\nservice instance is `ready`.  Records must be\nexplicitly added to pre-configured domains (configured\nunder `/dns/zones` - the domain `default` is always\npresent and does not have to be configured).  Records\nthat refer to a non-existing domain will be dropped\nwith a warning, and the domain is left out of the\nnames in the certificates issued for the service.",
 										Attributes: map[string]rschema.Attribute{
 											"domains": rschema.ListNestedAttribute{
 												Optional:            true,
@@ -6763,7 +6835,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 									Attributes: map[string]dschema.Attribute{
 										"reference": dschema.StringAttribute{
 											Computed:            true,
-											MarkdownDescription: "The reference to an OCI artifact, in the\n[registry/]repository[:tag][@digest] format.  If the artifact\nreference begins with a registry address, an automatic pull\nfrom that registry will be attempted.\n\nWithout a registry name the remote registry configured under\n`/image-registry/settings/default-remote-registry` will be used, and\nif that is not configured the artifact has to be manually pushed\nto the system before the application can be scheduled.\n\nAn artifact reference that begins with a `/` is a repository\nname in this system's own registry: no part of it is read as\na registry address, and no pull is attempted. Use this to\nrefer to an artifact that was pushed to a repository whose\nfirst component looks like a hostname, for example\n`/docker.io/myartifact:v1`.\n\nThe reference must point to one of the following:\n\n- A file artifact, with the artifact type\n  `application/vnd.avassa.file.v1` and a single layer. The\n  volume is the layer's content, mounted as a file.\n- A bundle artifact, with the artifact type\n  `application/vnd.avassa.bundle.v1`. The volume is a\n  directory with one file per layer, named by the layer's\n  `org.opencontainers.image.title` annotation. Layers\n  without a title are ignored.\n- A container image with a single layer. The volume is a\n  directory with the layer's content extracted.\n\nIn a file or a bundle artifact, the file mode of a file is\ntaken from the layer's `io.avassa.file.mode` annotation,\ngiven as three or four octal digits, for example `0755`.\nWithout the annotation the mode is `0444`.  The setuid,\nsetgid and sticky bits are ignored.  A layer with a\n`+gzip` or `+zstd` media type suffix is decompressed.\n\nIf the reference points to an image index with several\nmanifests, the first manifest that matches the host's\nplatform and is one of the above is used.\n\nIf the artifact refers to a tag, then the system resolves\nthe tag to the corresponding artifact hash before\ndistributing the application to the edge sites. This\nensures that all sites have the same version of the artifact.\n\nIf the tag is moved to a new artifact hash in the\nrepository, and the new artifact is pushed to the system,\nthe application will not use the new artifact, unless the\napplication's version is updated, or the application doesn't\nhave a version specified.",
+											MarkdownDescription: "The reference to an OCI artifact, in the\n[registry/]repository[:tag][@digest] format.  If the artifact\nreference begins with a registry address, an automatic pull\nfrom that registry will be attempted.\n\nWithout a registry name the remote registry configured under\n`/image-registry/settings/default-remote-registry` will be used, and\nif that is not configured the artifact has to be manually pushed\nto the system before the application can be scheduled.\n\nAn artifact reference that begins with a `/` is a repository\nname in this system's own registry: no part of it is read as\na registry address, and no pull is attempted. Use this to\nrefer to an artifact that was pushed to a repository whose\nfirst component looks like a hostname, for example\n`/docker.io/myartifact:v1`.\n\nThe reference must point to one of the following:\n\n- A file artifact, with the artifact type\n  `application/vnd.avassa.file.v1` and a single layer. The\n  volume is the layer's content, mounted as a file.\n- A bundle artifact, with the artifact type\n  `application/vnd.avassa.bundle.v1`. The volume is a\n  directory with one file per layer, at the path given by\n  the layer's `org.opencontainers.image.title` annotation,\n  for example `weights/model.safetensors`. Layers without\n  a title are ignored.\n- A model artifact of the ModelPack specification, with\n  the artifact type\n  `application/vnd.cncf.model.manifest.v1+json`, or of its\n  predecessor, `application/vnd.cnai.model.manifest.v1+json`.\n  The volume is a directory with the model's files.  A\n  layer with a `.raw` media type is a file, at the path\n  given by the layer's `org.cncf.model.filepath` (or\n  `org.cnai.model.filepath`) annotation, or else by its\n  `org.opencontainers.image.title` annotation.  A `.raw`\n  layer with neither annotation is ignored.  A layer with\n  a `.tar`, `.tar+gzip` or `.tar+zstd` media type is a tar\n  archive that is extracted into the directory; it may\n  only contain regular files and directories, and it must\n  not replace a file of another layer.\n- A model in the format of Docker Model Runner, with the\n  config media type\n  `application/vnd.docker.ai.model.config.v0.2+json` or\n  `application/vnd.docker.ai.model.config.v0.1+json`.\n- A container image. The volume is a directory with the\n  image's filesystem: its layers are extracted bottom to\n  top, with the ownership of their tar headers.  Symbolic\n  links are kept as they are, and are resolved in the\n  container that mounts the volume.  Special files are\n  rejected.\n\nThe volume is always mounted read-only.  A file's mode\nonly decides which users can read and execute it.  It is\n`0444` unless the artifact gives one: the layer's\n`io.avassa.file.mode` annotation in a file or a bundle\nartifact, for example `0755`, the `mode` in the\n`org.cncf.model.file.metadata+json` annotation of a file\nlayer in a model artifact, or the tar header of a file in\na tar layer or a container image.  The setuid and setgid\nbits are dropped.\n\nIn a file or a bundle artifact, a layer with a `+gzip` or\n`+zstd` media type suffix is decompressed.\n\nA path in a bundle or a model artifact is relative, and\nmust not contain `.` or `..` components.  The directories\non the path are created with mode `0755`.\n\nIf the reference points to an image index with several\nmanifests, the first manifest that matches the host's\nplatform and is one of the above is used.\n\nIf the artifact refers to a tag, then the system resolves\nthe tag to the corresponding artifact hash before\ndistributing the application to the edge sites. This\nensures that all sites have the same version of the artifact.\n\nIf the tag is moved to a new artifact hash in the\nrepository, and the new artifact is pushed to the system,\nthe application will not use the new artifact, unless the\napplication's version is updated, or the application doesn't\nhave a version specified.",
 										},
 										"file_ownership": dschema.StringAttribute{
 											Computed:            true,
@@ -6849,7 +6921,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 													Attributes: map[string]dschema.Attribute{
 														"name": dschema.StringAttribute{
 															Computed:            true,
-															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 														},
 														"mount_path": dschema.StringAttribute{
 															Computed:            true,
@@ -6868,7 +6940,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 								"additional_capabilities": dschema.ListAttribute{
 									ElementType:         types.StringType,
 									Computed:            true,
-									MarkdownDescription: "Grant the container additional capabilities.",
+									MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 								},
 								"devices": dschema.SingleNestedAttribute{
 									Computed:            true,
@@ -7075,7 +7147,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 													Attributes: map[string]dschema.Attribute{
 														"name": dschema.StringAttribute{
 															Computed:            true,
-															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+															MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 														},
 														"mount_path": dschema.StringAttribute{
 															Computed:            true,
@@ -7094,7 +7166,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 								"additional_capabilities": dschema.ListAttribute{
 									ElementType:         types.StringType,
 									Computed:            true,
-									MarkdownDescription: "Grant the container additional capabilities.",
+									MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 								},
 								"devices": dschema.SingleNestedAttribute{
 									Computed:            true,
@@ -7544,7 +7616,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 												Attributes: map[string]dschema.Attribute{
 													"name": dschema.StringAttribute{
 														Computed:            true,
-														MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a filesystem, this name is the full\nname of the file in the filesystem.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.",
+														MarkdownDescription: "Mount this file from the volume.\n\nIf the volume references a config map, this name is the name\nof an item in the config map.\n\nIf the volume references a vault secret, this name is\nthe name of an entry in the secret's `dict`.\n\nIf the volume references an artifact that is a directory,\nthis name is the path of a regular file or a directory in\nit, for example `weights/model.safetensors`.  The path must\nbe relative, must not contain `..` components, and must not\npass through a symbolic link.  An artifact that is a single\nfile cannot be mounted with `files`; use `mount-path`\ninstead.",
 													},
 													"mount_path": dschema.StringAttribute{
 														Computed:            true,
@@ -7563,7 +7635,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 							"additional_capabilities": dschema.ListAttribute{
 								ElementType:         types.StringType,
 								Computed:            true,
-								MarkdownDescription: "Grant the container additional capabilities.",
+								MarkdownDescription: "Grant the container additional capabilities.\n\nA container also has the container engine's default set of\ncapabilities, whether or not these are listed and whether or\nnot a policy allows them. With Docker that is `CAP_CHOWN`,\n`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,\n`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,\n`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,\n`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's\ndefault leaves out `CAP_NET_RAW`, `CAP_MKNOD` and\n`CAP_AUDIT_WRITE`.",
 							},
 							"devices": dschema.SingleNestedAttribute{
 								Computed:            true,
@@ -7951,7 +8023,7 @@ var appCfgDatasourceSchema = dschema.Schema{
 									},
 									"dns_records": dschema.SingleNestedAttribute{
 										Computed:            true,
-										MarkdownDescription: "A list of records that should be added when this\nservice instance is `ready`.  Records must be\nexplicitly added to pre-configured domains (configured\nunder `/dns/zones` - the domain `default` is always\npresent and does not have to be configured).  Records\nthat refer to a non-existing domain will be dropped\nwith a warning.",
+										MarkdownDescription: "A list of records that should be added when this\nservice instance is `ready`.  Records must be\nexplicitly added to pre-configured domains (configured\nunder `/dns/zones` - the domain `default` is always\npresent and does not have to be configured).  Records\nthat refer to a non-existing domain will be dropped\nwith a warning, and the domain is left out of the\nnames in the certificates issued for the service.",
 										Attributes: map[string]dschema.Attribute{
 											"domains": dschema.ListNestedAttribute{
 												Computed:            true,
@@ -8553,7 +8625,7 @@ var policyCfgResourceSchema = rschema.Schema{
 		},
 		"capabilities": rschema.SingleNestedAttribute{
 			Optional:            true,
-			MarkdownDescription: "A set of system wide capabilities.\n\nWhen multiple policies are assigned, a capability is allowed\nif any one of them allows it, in whatever order they are\nassigned.  A `reject` in one policy does not take away what\nanother policy allows.  If no policy allows the capability,\nthe request is rejected.",
+			MarkdownDescription: "A set of system wide capabilities.\n\nWhen multiple policies are assigned, a capability is allowed\nif any one of them allows it, in whatever order they are\nassigned.  A `reject` in one policy does not take away what\nanother policy allows.  If no policy allows the capability,\nthe request is rejected.\n\nThe `container-*` capabilities named after a linux capability\ngovern the `additional-capabilities` of a container, and\n`container-sys-nice` also its `max-realtime-priority`. They do\nnot take anything away: a container always has the container\nengine's default set of linux capabilities, which includes for\nexample `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_SETUID`.",
 			Attributes: map[string]rschema.Attribute{
 				"all": rschema.StringAttribute{
 					Optional:            true,
@@ -8571,14 +8643,14 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_chown": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_CHOWN`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_CHOWN`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_dac_override": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_DAC_OVERRIDE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_DAC_OVERRIDE`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8592,42 +8664,42 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_fowner": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FOWNER`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FOWNER`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_fsetid": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FSETID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FSETID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_kill": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_KILL`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_KILL`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_setgid": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETGID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETGID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_setuid": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETUID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETUID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
 				},
 				"container_setpcap": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETPCAP`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETPCAP`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8641,7 +8713,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_net_bind_service": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_BIND_SERVICE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_BIND_SERVICE`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8662,7 +8734,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_net_raw": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_RAW`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_RAW`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8697,7 +8769,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_sys_chroot": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SYS_CHROOT`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SYS_CHROOT`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8760,7 +8832,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_mknod": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_MKNOD`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_MKNOD`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8774,7 +8846,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_audit_write": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_AUDIT_WRITE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_AUDIT_WRITE`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -8788,7 +8860,7 @@ var policyCfgResourceSchema = rschema.Schema{
 				},
 				"container_setfcap": rschema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETFCAP`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETFCAP`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 					Validators: []validator.String{
 						stringvalidator.OneOf("allow", "reject"),
 					},
@@ -9045,7 +9117,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 		},
 		"capabilities": dschema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "A set of system wide capabilities.\n\nWhen multiple policies are assigned, a capability is allowed\nif any one of them allows it, in whatever order they are\nassigned.  A `reject` in one policy does not take away what\nanother policy allows.  If no policy allows the capability,\nthe request is rejected.",
+			MarkdownDescription: "A set of system wide capabilities.\n\nWhen multiple policies are assigned, a capability is allowed\nif any one of them allows it, in whatever order they are\nassigned.  A `reject` in one policy does not take away what\nanother policy allows.  If no policy allows the capability,\nthe request is rejected.\n\nThe `container-*` capabilities named after a linux capability\ngovern the `additional-capabilities` of a container, and\n`container-sys-nice` also its `max-realtime-priority`. They do\nnot take anything away: a container always has the container\nengine's default set of linux capabilities, which includes for\nexample `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_SETUID`.",
 			Attributes: map[string]dschema.Attribute{
 				"all": dschema.StringAttribute{
 					Computed:            true,
@@ -9057,11 +9129,11 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_chown": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_CHOWN`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_CHOWN`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_dac_override": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_DAC_OVERRIDE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_DAC_OVERRIDE`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_dac_read_search": dschema.StringAttribute{
 					Computed:            true,
@@ -9069,27 +9141,27 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_fowner": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FOWNER`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FOWNER`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_fsetid": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FSETID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_FSETID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_kill": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_KILL`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_KILL`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_setgid": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETGID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETGID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_setuid": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETUID`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETUID`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_setpcap": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETPCAP`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETPCAP`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_linux_immutable": dschema.StringAttribute{
 					Computed:            true,
@@ -9097,7 +9169,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_net_bind_service": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_BIND_SERVICE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_BIND_SERVICE`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_net_broadcast": dschema.StringAttribute{
 					Computed:            true,
@@ -9109,7 +9181,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_net_raw": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_RAW`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_NET_RAW`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 				},
 				"container_ipc_lock": dschema.StringAttribute{
 					Computed:            true,
@@ -9129,7 +9201,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_sys_chroot": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SYS_CHROOT`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SYS_CHROOT`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_sys_ptrace": dschema.StringAttribute{
 					Computed:            true,
@@ -9165,7 +9237,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_mknod": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_MKNOD`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_MKNOD`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 				},
 				"container_lease": dschema.StringAttribute{
 					Computed:            true,
@@ -9173,7 +9245,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_audit_write": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_AUDIT_WRITE`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_AUDIT_WRITE`.\n\nUse with extreme care.\n\nDocker grants this capability to every container by\ndefault, whatever the policy says; Podman does not.",
 				},
 				"container_audit_control": dschema.StringAttribute{
 					Computed:            true,
@@ -9181,7 +9253,7 @@ var policyCfgDatasourceSchema = dschema.Schema{
 				},
 				"container_setfcap": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETFCAP`.\n\nUse with extreme care.",
+					MarkdownDescription: "Allows a tenant to start a container with the linux capability\n`CAP_SETFCAP`.\n\nUse with extreme care.\n\nThe container engine grants this capability to every\ncontainer by default, whatever the policy says.",
 				},
 				"container_mac_override": dschema.StringAttribute{
 					Computed:            true,
@@ -9459,13 +9531,36 @@ var registrySettingsCfgDatasourceSchema = dschema.Schema{
 	},
 }
 
+var assignedAreaCfgResourceSchema = rschema.Schema{
+	MarkdownDescription: "A site provider tenant with assigned areas has access only to\nthe sites in these areas and the areas below them.  A site\nprovider without assigned areas has the same access as its\nparent tenant.\n\nThe tenant's parent tenant assigns areas to the tenant by\ncreating a resource in\n`/config/tenants/<tenant-name>/assigned-areas/<area-name>`.\nAreas can only be assigned to site provider tenants other than\nthe top site provider tenants, and an area can only be\nassigned if the parent tenant itself has access to it.  A\ntenant cannot change its own assigned areas.",
+	Attributes: map[string]rschema.Attribute{
+		"name": rschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.RequiresReplace(),
+			},
+		},
+	},
+}
+
+var assignedAreaCfgDatasourceSchema = dschema.Schema{
+	MarkdownDescription: "A site provider tenant with assigned areas has access only to\nthe sites in these areas and the areas below them.  A site\nprovider without assigned areas has the same access as its\nparent tenant.\n\nThe tenant's parent tenant assigns areas to the tenant by\ncreating a resource in\n`/config/tenants/<tenant-name>/assigned-areas/<area-name>`.\nAreas can only be assigned to site provider tenants other than\nthe top site provider tenants, and an area can only be\nassigned if the parent tenant itself has access to it.  A\ntenant cannot change its own assigned areas.",
+	Attributes: map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+	},
+}
+
 var assignedSiteSettingsCfgResourceSchema = rschema.Schema{
 	MarkdownDescription: "Tenant-specific settings for an assigned site.",
 	Attributes: map[string]rschema.Attribute{
 		"labels": rschema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) objects.\n\nIn addition to the configured labels, all labels configured\nby the site provider, and the system-provided labels in the\nlist below are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n",
+			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) objects.\n\nIn addition to the configured labels, all labels configured\nby the site provider, on the site and on the site's areas,\nand the system-provided labels in the\nlist below are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n  - system/area: contains the values of the site's\n    `area-path`, i.e., the site's area and each of its\n    ancestor areas\n",
 		},
 		"assigned_site_profile": rschema.StringAttribute{
 			Optional:            true,
@@ -9480,7 +9575,7 @@ var assignedSiteSettingsCfgDatasourceSchema = dschema.Schema{
 		"labels": dschema.MapAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) objects.\n\nIn addition to the configured labels, all labels configured\nby the site provider, and the system-provided labels in the\nlist below are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n",
+			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) objects.\n\nIn addition to the configured labels, all labels configured\nby the site provider, on the site and on the site's areas,\nand the system-provided labels in the\nlist below are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n  - system/area: contains the values of the site's\n    `area-path`, i.e., the site's area and each of its\n    ancestor areas\n",
 		},
 		"assigned_site_profile": dschema.StringAttribute{
 			Computed:            true,
@@ -10572,6 +10667,33 @@ var updateSettingsCfgResourceSchema = rschema.Schema{
 						},
 					},
 				},
+				"additional": rschema.ListNestedAttribute{
+					Optional:            true,
+					MarkdownDescription: "Other images that the Control Tower fetches from the update\nregistry, with the same authentication and at the same times\nas the supd and ui images.\n\nAn image is stored in the system tenant's image registry in\n`local-repository`, only under the tag it is fetched with,\n`tag` or by default `../../tag`. A system tenant application\nuses it by that name and tag with a leading `/`, which means\nthat it is never pulled from an external registry, for\nexample:\n\n```\nimage: /control-tower/os-upgrade:2026.5.0\n```\n\nThis requires `tag` to be `2026.5.0`. An application that\ninstead uses the default tag `latest` gets the image that is\ncurrent when a site pulls it, and different sites can run\ndifferent images.\n\nSince applications use `local-repository`, `repository` can\nbe changed, for example to fetch from a mirror of the update\nregistry, without changing the applications.\n\nThe last `keep` images fetched are also tagged `1` (the\ncurrent one) to `keep`, each image once, so that an earlier\nimage is still there if `tag` is changed back. All other\nimages in the repository are deleted, unless a system tenant\napplication, or an earlier version of one, refers to them.\n\nThe tag cannot be numeric, since the numbered tags are used\nto keep earlier images.\n\nRemoving an entry stops fetching images for it but leaves its\nimages in the registry. Delete them with `supctl do\nimage-registry repositories <local-repository> delete`.",
+					NestedObject: rschema.NestedAttributeObject{
+						Attributes: map[string]rschema.Attribute{
+							"local_repository": rschema.StringAttribute{
+								Required:            true,
+								MarkdownDescription: "The repository in the system tenant's image registry.",
+								PlanModifiers: []planmodifier.String{
+									stringplanmodifier.RequiresReplace(),
+								},
+							},
+							"repository": rschema.StringAttribute{
+								Optional:            true,
+								MarkdownDescription: "The repository in the update registry. By default\n`local-repository`.",
+							},
+							"tag": rschema.StringAttribute{
+								Optional:            true,
+								MarkdownDescription: "By default use ../../../tag but if set here use this tag\nwhen looking for new images.",
+							},
+							"keep": rschema.Int32Attribute{
+								Optional:            true,
+								MarkdownDescription: "keep",
+							},
+						},
+					},
+				},
 			},
 		},
 	},
@@ -10675,6 +10797,30 @@ var updateSettingsCfgDatasourceSchema = dschema.Schema{
 						"keep": dschema.Int32Attribute{
 							Computed:            true,
 							MarkdownDescription: "keep",
+						},
+					},
+				},
+				"additional": dschema.ListNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Other images that the Control Tower fetches from the update\nregistry, with the same authentication and at the same times\nas the supd and ui images.\n\nAn image is stored in the system tenant's image registry in\n`local-repository`, only under the tag it is fetched with,\n`tag` or by default `../../tag`. A system tenant application\nuses it by that name and tag with a leading `/`, which means\nthat it is never pulled from an external registry, for\nexample:\n\n```\nimage: /control-tower/os-upgrade:2026.5.0\n```\n\nThis requires `tag` to be `2026.5.0`. An application that\ninstead uses the default tag `latest` gets the image that is\ncurrent when a site pulls it, and different sites can run\ndifferent images.\n\nSince applications use `local-repository`, `repository` can\nbe changed, for example to fetch from a mirror of the update\nregistry, without changing the applications.\n\nThe last `keep` images fetched are also tagged `1` (the\ncurrent one) to `keep`, each image once, so that an earlier\nimage is still there if `tag` is changed back. All other\nimages in the repository are deleted, unless a system tenant\napplication, or an earlier version of one, refers to them.\n\nThe tag cannot be numeric, since the numbered tags are used\nto keep earlier images.\n\nRemoving an entry stops fetching images for it but leaves its\nimages in the registry. Delete them with `supctl do\nimage-registry repositories <local-repository> delete`.",
+					NestedObject: dschema.NestedAttributeObject{
+						Attributes: map[string]dschema.Attribute{
+							"local_repository": dschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The repository in the system tenant's image registry.",
+							},
+							"repository": dschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "The repository in the update registry. By default\n`local-repository`.",
+							},
+							"tag": dschema.StringAttribute{
+								Computed:            true,
+								MarkdownDescription: "By default use ../../../tag but if set here use this tag\nwhen looking for new images.",
+							},
+							"keep": dschema.Int32Attribute{
+								Computed:            true,
+								MarkdownDescription: "keep",
+							},
 						},
 					},
 				},
@@ -10813,6 +10959,10 @@ var siteCfgResourceSchema = rschema.Schema{
 				stringvalidator.OneOf("edge", "top"),
 			},
 		},
+		"area": rschema.StringAttribute{
+			Optional:            true,
+			MarkdownDescription: "The area the site belongs to. The area must not have any\nchild areas. A site owned by system cannot belong to an area.",
+		},
 		"location": rschema.SingleNestedAttribute{
 			Optional:            true,
 			MarkdownDescription: "location",
@@ -10839,7 +10989,7 @@ var siteCfgResourceSchema = rschema.Schema{
 		"labels": rschema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) sites.\n\nIn addition to the configured labels, the following\nlabels are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n",
+			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) sites.\n\nIn addition to the configured labels, the labels of the\nsite's area and each of its ancestor areas, and the\nfollowing labels are added by the system to the\noperational state, which means that they are available for\nmatching.  A configured label takes precedence over a\nlabel with the same name in an area.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n  - system/area: contains the values of the site's\n    `area-path`, i.e., the site's area and each of its\n    ancestor areas\n",
 		},
 		"quarantined": rschema.BoolAttribute{
 			Optional:            true,
@@ -11032,6 +11182,51 @@ var siteCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "ingress allocation method",
 			Validators: []validator.String{
 				stringvalidator.OneOf("disabled", "dhcp", "pool", "external", "port-forward"),
+			},
+		},
+		"mdns": rschema.SingleNestedAttribute{
+			Optional:            true,
+			MarkdownDescription: "Multicast DNS (RFC 6762) on the hosts in this site: announcing\nnames on the network the hosts are attached to (`publish`), and\nletting applications look up names announced there (`lookup`).\nmDNS runs on each host's interface on the site's cluster network,\nthe one holding the address the host uses to reach the other\nhosts in the site.\n\nSet in `site-defaults`, it applies to the sites that configure\nnothing under `mdns` themselves; a site that does gets none of\nit. It does not apply to system-owned sites, where only the\nsystem tenant can enable mDNS.\n\nmDNS is unauthenticated: anything on that network can claim any\nname. Only enable it on sites where that is acceptable.",
+			Attributes: map[string]rschema.Attribute{
+				"publish": rschema.SingleNestedAttribute{
+					Optional:            true,
+					MarkdownDescription: "Announce names over mDNS.",
+					Attributes: map[string]rschema.Attribute{
+						"enabled": rschema.BoolAttribute{
+							Optional:            true,
+							MarkdownDescription: "Announce names over mDNS. Each host in the site announces\nits cluster hostname, as `cluster-hostname.local`, which the\nsystem uses itself.\n\nThis also turns on the other parameters in this container:\nwhen it is `false`, nothing at all is announced.",
+						},
+						"hostname": rschema.BoolAttribute{
+							Optional:            true,
+							MarkdownDescription: "Announce each host in the site under its own hostname, as\n`hostname.local`, so that it can be reached by that name\nfrom the network, for example with `ssh`. Only the first\nlabel of the hostname is used: a host named\n`h01.example.com` is announced as `h01.local`.\n\nHostnames must be unique on the network for this to work.\nIf another device already announces the same name, the host\ngives it up, and a warning is logged.",
+						},
+						"applications": rschema.BoolAttribute{
+							Optional:            true,
+							MarkdownDescription: "Also announce the service instances running on the hosts in\nthis site. Only instances that have an ingress address\nare announced, since an application network address is not\nreachable from the network mDNS runs on.\n\nA service instance is announced as\n`service-instance-application-tenant.local`, resolving to its\ningress address, by the host it runs on.\n\nA service running as a single instance - `mode` is\n`replicated` with `replicas` 1 - is additionally announced\nwithout the instance number, as\n`service-application-tenant.local`. Services with more\ninstances than that are not: every instance would claim the\nsame name, which in mDNS is a conflict rather than a way of\nreaching any of them.\n\nWhether the tenant is part of these names is decided by\n`include-tenant`.\n\nA name that does not fit in a single DNS label (63 characters)\nis not announced.\n\nThese names share the `.local` namespace with every other\ndevice on the network, and nothing authenticates them.",
+						},
+						"include_tenant": rschema.StringAttribute{
+							Optional:            true,
+							MarkdownDescription: "Whether announced application names carry the tenant, as in\n`service-application-tenant.local` rather than\n`service-application.local`.\n\nThe tenant is what keeps two tenants running equally named\napplications on the same site from claiming the same name,\nso leaving it out is only safe on a site where that cannot\nhappen.\n\nThe parts of a name are joined with `-`, and a service,\napplication or tenant name can itself contain `-`, so two\ndifferent combinations can make the same name even with\nthe tenant included: application `a-x` of tenant `y` and\napplication `a` of tenant `x-y` both announce\n`service-a-x-y.local`.",
+							Validators: []validator.String{
+								stringvalidator.OneOf("auto", "always", "never"),
+							},
+						},
+					},
+				},
+				"lookup": rschema.SingleNestedAttribute{
+					Optional:            true,
+					MarkdownDescription: "Let applications on the site look up names announced over\nmDNS on the network the hosts are attached to, through the\nsite's DNS resolver.",
+					Attributes: map[string]rschema.Attribute{
+						"enabled": rschema.BoolAttribute{
+							Optional:            true,
+							MarkdownDescription: "Answer lookups for names in `domain`. Nothing is answered\nunless `domain` is also set.",
+						},
+						"domain": rschema.StringAttribute{
+							Optional:            true,
+							MarkdownDescription: "The domain applications look names up in: a lookup for\n`printer.DOMAIN` is answered with the address announced as\n`printer.local`. Using the same domain on all sites means\napplications do not need to know which site they run on.\n\nNames in this domain are only ever looked up over mDNS, for\nthe applications and for the site itself. Choose a domain\nthat nothing the site or its applications use is under: a\nrouter serving names under `lan`, an image registry or any\nother server would no longer be found by name. A domain\nunder one you own, such as `mdns.example.com`, avoids that.\n\nThe domain must not be the site's own domain, one of its\nsubdomains or one of its parent domains, nor contain the\naddress the site reaches its parent site by, nor be\n`internal`. Lookup is not available on a site whose own\ndomain is under `local`.\n\nThe domain may be `local`, in which case applications look\nup the announced names themselves. Be aware that RFC 6762\nreserves `.local` for mDNS and says a DNS server should not\nanswer for it: an application that does mDNS itself, or\nwhose resolver library treats `.local` specially, never\nasks, and answers may be cached by applications for up to\n30 seconds after a name has gone away.\n\nWith lookup enabled and a domain other than `local`,\n`.local` is never resolved.",
+						},
+					},
+				},
 			},
 		},
 		"ingress_dhcp_client_fqdn_option": rschema.SingleNestedAttribute{
@@ -11278,6 +11473,10 @@ var siteCfgDatasourceSchema = dschema.Schema{
 			Computed:            true,
 			MarkdownDescription: "type",
 		},
+		"area": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The area the site belongs to. The area must not have any\nchild areas. A site owned by system cannot belong to an area.",
+		},
 		"location": dschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "location",
@@ -11304,7 +11503,7 @@ var siteCfgDatasourceSchema = dschema.Schema{
 		"labels": dschema.MapAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) sites.\n\nIn addition to the configured labels, the following\nlabels are added by the system to the operational state,\nwhich means that they are available for matching.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n",
+			MarkdownDescription: "Map of string keys and values that can be used to organize\nand categorize (scope and select) sites.\n\nIn addition to the configured labels, the labels of the\nsite's area and each of its ancestor areas, and the\nfollowing labels are added by the system to the\noperational state, which means that they are available for\nmatching.  A configured label takes precedence over a\nlabel with the same name in an area.\n\n  - system/name: contains the value of the site's name\n  - system/type: contains the value of the site's type\n  - system/area: contains the values of the site's\n    `area-path`, i.e., the site's area and each of its\n    ancestor areas\n",
 		},
 		"quarantined": dschema.BoolAttribute{
 			Computed:            true,
@@ -11478,6 +11677,48 @@ var siteCfgDatasourceSchema = dschema.Schema{
 		"ingress_allocation_method": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "ingress allocation method",
+		},
+		"mdns": dschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Multicast DNS (RFC 6762) on the hosts in this site: announcing\nnames on the network the hosts are attached to (`publish`), and\nletting applications look up names announced there (`lookup`).\nmDNS runs on each host's interface on the site's cluster network,\nthe one holding the address the host uses to reach the other\nhosts in the site.\n\nSet in `site-defaults`, it applies to the sites that configure\nnothing under `mdns` themselves; a site that does gets none of\nit. It does not apply to system-owned sites, where only the\nsystem tenant can enable mDNS.\n\nmDNS is unauthenticated: anything on that network can claim any\nname. Only enable it on sites where that is acceptable.",
+			Attributes: map[string]dschema.Attribute{
+				"publish": dschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Announce names over mDNS.",
+					Attributes: map[string]dschema.Attribute{
+						"enabled": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Announce names over mDNS. Each host in the site announces\nits cluster hostname, as `cluster-hostname.local`, which the\nsystem uses itself.\n\nThis also turns on the other parameters in this container:\nwhen it is `false`, nothing at all is announced.",
+						},
+						"hostname": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Announce each host in the site under its own hostname, as\n`hostname.local`, so that it can be reached by that name\nfrom the network, for example with `ssh`. Only the first\nlabel of the hostname is used: a host named\n`h01.example.com` is announced as `h01.local`.\n\nHostnames must be unique on the network for this to work.\nIf another device already announces the same name, the host\ngives it up, and a warning is logged.",
+						},
+						"applications": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Also announce the service instances running on the hosts in\nthis site. Only instances that have an ingress address\nare announced, since an application network address is not\nreachable from the network mDNS runs on.\n\nA service instance is announced as\n`service-instance-application-tenant.local`, resolving to its\ningress address, by the host it runs on.\n\nA service running as a single instance - `mode` is\n`replicated` with `replicas` 1 - is additionally announced\nwithout the instance number, as\n`service-application-tenant.local`. Services with more\ninstances than that are not: every instance would claim the\nsame name, which in mDNS is a conflict rather than a way of\nreaching any of them.\n\nWhether the tenant is part of these names is decided by\n`include-tenant`.\n\nA name that does not fit in a single DNS label (63 characters)\nis not announced.\n\nThese names share the `.local` namespace with every other\ndevice on the network, and nothing authenticates them.",
+						},
+						"include_tenant": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Whether announced application names carry the tenant, as in\n`service-application-tenant.local` rather than\n`service-application.local`.\n\nThe tenant is what keeps two tenants running equally named\napplications on the same site from claiming the same name,\nso leaving it out is only safe on a site where that cannot\nhappen.\n\nThe parts of a name are joined with `-`, and a service,\napplication or tenant name can itself contain `-`, so two\ndifferent combinations can make the same name even with\nthe tenant included: application `a-x` of tenant `y` and\napplication `a` of tenant `x-y` both announce\n`service-a-x-y.local`.",
+						},
+					},
+				},
+				"lookup": dschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Let applications on the site look up names announced over\nmDNS on the network the hosts are attached to, through the\nsite's DNS resolver.",
+					Attributes: map[string]dschema.Attribute{
+						"enabled": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Answer lookups for names in `domain`. Nothing is answered\nunless `domain` is also set.",
+						},
+						"domain": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "The domain applications look names up in: a lookup for\n`printer.DOMAIN` is answered with the address announced as\n`printer.local`. Using the same domain on all sites means\napplications do not need to know which site they run on.\n\nNames in this domain are only ever looked up over mDNS, for\nthe applications and for the site itself. Choose a domain\nthat nothing the site or its applications use is under: a\nrouter serving names under `lan`, an image registry or any\nother server would no longer be found by name. A domain\nunder one you own, such as `mdns.example.com`, avoids that.\n\nThe domain must not be the site's own domain, one of its\nsubdomains or one of its parent domains, nor contain the\naddress the site reaches its parent site by, nor be\n`internal`. Lookup is not available on a site whose own\ndomain is under `local`.\n\nThe domain may be `local`, in which case applications look\nup the announced names themselves. Be aware that RFC 6762\nreserves `.local` for mDNS and says a DNS server should not\nanswer for it: an application that does mDNS itself, or\nwhose resolver library treats `.local` specially, never\nasks, and answers may be cached by applications for up to\n30 seconds after a name has gone away.\n\nWith lookup enabled and a domain other than `local`,\n`.local` is never resolved.",
+						},
+					},
+				},
+			},
 		},
 		"ingress_dhcp_client_fqdn_option": dschema.SingleNestedAttribute{
 			Computed:            true,
@@ -11681,6 +11922,99 @@ var siteCfgDatasourceSchema = dschema.Schema{
 						Computed:            true,
 						MarkdownDescription: "A quarantined host is not allowed to connect to the rest of\nthe cluster and will not receive any updates to secrets.",
 					},
+				},
+			},
+		},
+	},
+}
+
+var areaCfgResourceSchema = rschema.Schema{
+	MarkdownDescription: "An area groups sites, e.g., by geography or organization.\nAreas form a tree: an area either has child areas or sites,\nbut not both.  A site belongs to at most one area.\n\nThe label `system/area` of a site contains the site's area\nand each of its ancestor areas, so that\n`system/area = <name>` matches all sites in the subtree of\nthe area `<name>`.",
+	Attributes: map[string]rschema.Attribute{
+		"name": rschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.RequiresReplace(),
+			},
+		},
+		"descriptive_name": rschema.StringAttribute{
+			Optional:            true,
+			MarkdownDescription: "Free form name of the area.",
+		},
+		"description": rschema.StringAttribute{
+			Optional:            true,
+			MarkdownDescription: "description",
+		},
+		"parent_area": rschema.StringAttribute{
+			Optional:            true,
+			MarkdownDescription: "The parent of this area.  If not set, this is a root area.\nThe parent area must not have any sites.",
+		},
+		"labels": rschema.MapAttribute{
+			ElementType:         types.StringType,
+			Optional:            true,
+			MarkdownDescription: "Map of string keys and values that are added to the labels\nof all sites in the subtree of this area.\n\nA label configured on a site takes precedence over a label\nwith the same name in the site's area, and a label in an\narea takes precedence over a label with the same name in\nany of its ancestor areas.",
+		},
+		"location": rschema.SingleNestedAttribute{
+			Optional:            true,
+			MarkdownDescription: "location",
+			Attributes: map[string]rschema.Attribute{
+				"latitude": rschema.Float64Attribute{
+					Optional:            true,
+					MarkdownDescription: "latitude",
+				},
+				"longitude": rschema.Float64Attribute{
+					Optional:            true,
+					MarkdownDescription: "longitude",
+				},
+				"description": rschema.StringAttribute{
+					Optional:            true,
+					MarkdownDescription: "description",
+				},
+			},
+		},
+	},
+}
+
+var areaCfgDatasourceSchema = dschema.Schema{
+	MarkdownDescription: "An area groups sites, e.g., by geography or organization.\nAreas form a tree: an area either has child areas or sites,\nbut not both.  A site belongs to at most one area.\n\nThe label `system/area` of a site contains the site's area\nand each of its ancestor areas, so that\n`system/area = <name>` matches all sites in the subtree of\nthe area `<name>`.",
+	Attributes: map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "name",
+		},
+		"descriptive_name": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Free form name of the area.",
+		},
+		"description": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "description",
+		},
+		"parent_area": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "The parent of this area.  If not set, this is a root area.\nThe parent area must not have any sites.",
+		},
+		"labels": dschema.MapAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Map of string keys and values that are added to the labels\nof all sites in the subtree of this area.\n\nA label configured on a site takes precedence over a label\nwith the same name in the site's area, and a label in an\narea takes precedence over a label with the same name in\nany of its ancestor areas.",
+		},
+		"location": dschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "location",
+			Attributes: map[string]dschema.Attribute{
+				"latitude": dschema.Float64Attribute{
+					Computed:            true,
+					MarkdownDescription: "latitude",
+				},
+				"longitude": dschema.Float64Attribute{
+					Computed:            true,
+					MarkdownDescription: "longitude",
+				},
+				"description": dschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "description",
 				},
 			},
 		},
@@ -12580,6 +12914,51 @@ var systemSettingsCfgResourceSchema = rschema.Schema{
 						},
 					},
 				},
+				"mdns": rschema.SingleNestedAttribute{
+					Optional:            true,
+					MarkdownDescription: "Multicast DNS (RFC 6762) on the hosts in this site: announcing\nnames on the network the hosts are attached to (`publish`), and\nletting applications look up names announced there (`lookup`).\nmDNS runs on each host's interface on the site's cluster network,\nthe one holding the address the host uses to reach the other\nhosts in the site.\n\nSet in `site-defaults`, it applies to the sites that configure\nnothing under `mdns` themselves; a site that does gets none of\nit. It does not apply to system-owned sites, where only the\nsystem tenant can enable mDNS.\n\nmDNS is unauthenticated: anything on that network can claim any\nname. Only enable it on sites where that is acceptable.",
+					Attributes: map[string]rschema.Attribute{
+						"publish": rschema.SingleNestedAttribute{
+							Optional:            true,
+							MarkdownDescription: "Announce names over mDNS.",
+							Attributes: map[string]rschema.Attribute{
+								"enabled": rschema.BoolAttribute{
+									Optional:            true,
+									MarkdownDescription: "Announce names over mDNS. Each host in the site announces\nits cluster hostname, as `cluster-hostname.local`, which the\nsystem uses itself.\n\nThis also turns on the other parameters in this container:\nwhen it is `false`, nothing at all is announced.",
+								},
+								"hostname": rschema.BoolAttribute{
+									Optional:            true,
+									MarkdownDescription: "Announce each host in the site under its own hostname, as\n`hostname.local`, so that it can be reached by that name\nfrom the network, for example with `ssh`. Only the first\nlabel of the hostname is used: a host named\n`h01.example.com` is announced as `h01.local`.\n\nHostnames must be unique on the network for this to work.\nIf another device already announces the same name, the host\ngives it up, and a warning is logged.",
+								},
+								"applications": rschema.BoolAttribute{
+									Optional:            true,
+									MarkdownDescription: "Also announce the service instances running on the hosts in\nthis site. Only instances that have an ingress address\nare announced, since an application network address is not\nreachable from the network mDNS runs on.\n\nA service instance is announced as\n`service-instance-application-tenant.local`, resolving to its\ningress address, by the host it runs on.\n\nA service running as a single instance - `mode` is\n`replicated` with `replicas` 1 - is additionally announced\nwithout the instance number, as\n`service-application-tenant.local`. Services with more\ninstances than that are not: every instance would claim the\nsame name, which in mDNS is a conflict rather than a way of\nreaching any of them.\n\nWhether the tenant is part of these names is decided by\n`include-tenant`.\n\nA name that does not fit in a single DNS label (63 characters)\nis not announced.\n\nThese names share the `.local` namespace with every other\ndevice on the network, and nothing authenticates them.",
+								},
+								"include_tenant": rschema.StringAttribute{
+									Optional:            true,
+									MarkdownDescription: "Whether announced application names carry the tenant, as in\n`service-application-tenant.local` rather than\n`service-application.local`.\n\nThe tenant is what keeps two tenants running equally named\napplications on the same site from claiming the same name,\nso leaving it out is only safe on a site where that cannot\nhappen.\n\nThe parts of a name are joined with `-`, and a service,\napplication or tenant name can itself contain `-`, so two\ndifferent combinations can make the same name even with\nthe tenant included: application `a-x` of tenant `y` and\napplication `a` of tenant `x-y` both announce\n`service-a-x-y.local`.",
+									Validators: []validator.String{
+										stringvalidator.OneOf("auto", "always", "never"),
+									},
+								},
+							},
+						},
+						"lookup": rschema.SingleNestedAttribute{
+							Optional:            true,
+							MarkdownDescription: "Let applications on the site look up names announced over\nmDNS on the network the hosts are attached to, through the\nsite's DNS resolver.",
+							Attributes: map[string]rschema.Attribute{
+								"enabled": rschema.BoolAttribute{
+									Optional:            true,
+									MarkdownDescription: "Answer lookups for names in `domain`. Nothing is answered\nunless `domain` is also set.",
+								},
+								"domain": rschema.StringAttribute{
+									Optional:            true,
+									MarkdownDescription: "The domain applications look names up in: a lookup for\n`printer.DOMAIN` is answered with the address announced as\n`printer.local`. Using the same domain on all sites means\napplications do not need to know which site they run on.\n\nNames in this domain are only ever looked up over mDNS, for\nthe applications and for the site itself. Choose a domain\nthat nothing the site or its applications use is under: a\nrouter serving names under `lan`, an image registry or any\nother server would no longer be found by name. A domain\nunder one you own, such as `mdns.example.com`, avoids that.\n\nThe domain must not be the site's own domain, one of its\nsubdomains or one of its parent domains, nor contain the\naddress the site reaches its parent site by, nor be\n`internal`. Lookup is not available on a site whose own\ndomain is under `local`.\n\nThe domain may be `local`, in which case applications look\nup the announced names themselves. Be aware that RFC 6762\nreserves `.local` for mDNS and says a DNS server should not\nanswer for it: an application that does mDNS itself, or\nwhose resolver library treats `.local` specially, never\nasks, and answers may be cached by applications for up to\n30 seconds after a name has gone away.\n\nWith lookup enabled and a domain other than `local`,\n`.local` is never resolved.",
+								},
+							},
+						},
+					},
+				},
 			},
 		},
 	},
@@ -12852,6 +13231,48 @@ var systemSettingsCfgDatasourceSchema = dschema.Schema{
 						},
 					},
 				},
+				"mdns": dschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Multicast DNS (RFC 6762) on the hosts in this site: announcing\nnames on the network the hosts are attached to (`publish`), and\nletting applications look up names announced there (`lookup`).\nmDNS runs on each host's interface on the site's cluster network,\nthe one holding the address the host uses to reach the other\nhosts in the site.\n\nSet in `site-defaults`, it applies to the sites that configure\nnothing under `mdns` themselves; a site that does gets none of\nit. It does not apply to system-owned sites, where only the\nsystem tenant can enable mDNS.\n\nmDNS is unauthenticated: anything on that network can claim any\nname. Only enable it on sites where that is acceptable.",
+					Attributes: map[string]dschema.Attribute{
+						"publish": dschema.SingleNestedAttribute{
+							Computed:            true,
+							MarkdownDescription: "Announce names over mDNS.",
+							Attributes: map[string]dschema.Attribute{
+								"enabled": dschema.BoolAttribute{
+									Computed:            true,
+									MarkdownDescription: "Announce names over mDNS. Each host in the site announces\nits cluster hostname, as `cluster-hostname.local`, which the\nsystem uses itself.\n\nThis also turns on the other parameters in this container:\nwhen it is `false`, nothing at all is announced.",
+								},
+								"hostname": dschema.BoolAttribute{
+									Computed:            true,
+									MarkdownDescription: "Announce each host in the site under its own hostname, as\n`hostname.local`, so that it can be reached by that name\nfrom the network, for example with `ssh`. Only the first\nlabel of the hostname is used: a host named\n`h01.example.com` is announced as `h01.local`.\n\nHostnames must be unique on the network for this to work.\nIf another device already announces the same name, the host\ngives it up, and a warning is logged.",
+								},
+								"applications": dschema.BoolAttribute{
+									Computed:            true,
+									MarkdownDescription: "Also announce the service instances running on the hosts in\nthis site. Only instances that have an ingress address\nare announced, since an application network address is not\nreachable from the network mDNS runs on.\n\nA service instance is announced as\n`service-instance-application-tenant.local`, resolving to its\ningress address, by the host it runs on.\n\nA service running as a single instance - `mode` is\n`replicated` with `replicas` 1 - is additionally announced\nwithout the instance number, as\n`service-application-tenant.local`. Services with more\ninstances than that are not: every instance would claim the\nsame name, which in mDNS is a conflict rather than a way of\nreaching any of them.\n\nWhether the tenant is part of these names is decided by\n`include-tenant`.\n\nA name that does not fit in a single DNS label (63 characters)\nis not announced.\n\nThese names share the `.local` namespace with every other\ndevice on the network, and nothing authenticates them.",
+								},
+								"include_tenant": dschema.StringAttribute{
+									Computed:            true,
+									MarkdownDescription: "Whether announced application names carry the tenant, as in\n`service-application-tenant.local` rather than\n`service-application.local`.\n\nThe tenant is what keeps two tenants running equally named\napplications on the same site from claiming the same name,\nso leaving it out is only safe on a site where that cannot\nhappen.\n\nThe parts of a name are joined with `-`, and a service,\napplication or tenant name can itself contain `-`, so two\ndifferent combinations can make the same name even with\nthe tenant included: application `a-x` of tenant `y` and\napplication `a` of tenant `x-y` both announce\n`service-a-x-y.local`.",
+								},
+							},
+						},
+						"lookup": dschema.SingleNestedAttribute{
+							Computed:            true,
+							MarkdownDescription: "Let applications on the site look up names announced over\nmDNS on the network the hosts are attached to, through the\nsite's DNS resolver.",
+							Attributes: map[string]dschema.Attribute{
+								"enabled": dschema.BoolAttribute{
+									Computed:            true,
+									MarkdownDescription: "Answer lookups for names in `domain`. Nothing is answered\nunless `domain` is also set.",
+								},
+								"domain": dschema.StringAttribute{
+									Computed:            true,
+									MarkdownDescription: "The domain applications look names up in: a lookup for\n`printer.DOMAIN` is answered with the address announced as\n`printer.local`. Using the same domain on all sites means\napplications do not need to know which site they run on.\n\nNames in this domain are only ever looked up over mDNS, for\nthe applications and for the site itself. Choose a domain\nthat nothing the site or its applications use is under: a\nrouter serving names under `lan`, an image registry or any\nother server would no longer be found by name. A domain\nunder one you own, such as `mdns.example.com`, avoids that.\n\nThe domain must not be the site's own domain, one of its\nsubdomains or one of its parent domains, nor contain the\naddress the site reaches its parent site by, nor be\n`internal`. Lookup is not available on a site whose own\ndomain is under `local`.\n\nThe domain may be `local`, in which case applications look\nup the announced names themselves. Be aware that RFC 6762\nreserves `.local` for mDNS and says a DNS server should not\nanswer for it: an application that does mDNS itself, or\nwhose resolver library treats `.local` specially, never\nasks, and answers may be cached by applications for up to\n30 seconds after a name has gone away.\n\nWith lookup enabled and a domain other than `local`,\n`.local` is never resolved.",
+								},
+							},
+						},
+					},
+				},
 			},
 		},
 	},
@@ -12909,7 +13330,7 @@ var platformSettingsCfgResourceSchema = rschema.Schema{
 			Computed:            true,
 			MarkdownDescription: "QUIC implementation used for connections from a site to its\nparent site. A change restarts supd on the sites it applies\nto; the top site itself picks it up at its next restart.",
 			Validators: []validator.String{
-				stringvalidator.OneOf("quicer", "erlang-quic"),
+				stringvalidator.OneOf("auto", "quicer", "erlang-quic"),
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
@@ -12920,7 +13341,7 @@ var platformSettingsCfgResourceSchema = rschema.Schema{
 			Computed:            true,
 			MarkdownDescription: "QUIC implementation used by a site's listener for connections\nfrom its child sites. A change restarts supd on the sites it\napplies to; the top site itself picks it up at its next\nrestart.",
 			Validators: []validator.String{
-				stringvalidator.OneOf("quicer", "erlang-quic"),
+				stringvalidator.OneOf("auto", "quicer", "erlang-quic"),
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
@@ -13337,7 +13758,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 	Attributes: map[string]rschema.Attribute{
 		"name": rschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this TLS CA within the tenant.",
+			MarkdownDescription: "Unique name of this TLS CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.RequiresReplace(),
 			},
@@ -13352,6 +13773,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "TTL of the generated ca certificate. It is used when\ngenerating ca certificates. Note that it does not makes sense\nwith a TTL shorter than 24h for CAs that are auto-renew:ed since\nthe auto-renew logic only runs once every 24 hours.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"cert_key_type": rschema.StringAttribute{
@@ -13363,6 +13785,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"cert_key_curve": rschema.StringAttribute{
@@ -13374,6 +13797,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"cert_key_size": rschema.Int64Attribute{
@@ -13382,6 +13806,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Key size in bits used when `cert-key-type` is `rsa`.",
 			PlanModifiers: []planmodifier.Int64{
 				int64planmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"key_store": rschema.SingleNestedAttribute{
@@ -13422,7 +13847,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 		"kem_groups": rschema.ListAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API and EST endpoints, applied to the\nrunning listeners within about a minute of the change\n(no restart needed, existing connections unaffected).\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
+			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API, EST and image registry (port 4848)\nendpoints, applied to the running listeners within about\na minute of the change. No restart is needed and existing\nconnections are unaffected; new connections are refused\nfor a moment while each listener is updated.\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
 		},
 		"subject": rschema.StringAttribute{
 			Optional:            true,
@@ -13430,6 +13855,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Common Name (CN) field of the CA certificate subject.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"subject_country": rschema.StringAttribute{
@@ -13495,6 +13921,7 @@ var tlsCaCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("import_ca_cert"), path.MatchRelative().AtParent().AtName("ca_private_key"), path.MatchRoot("ca_private_key_wo"), path.MatchRelative().AtParent().AtName("ca_root"), path.MatchRelative().AtParent().AtName("ca_chain")},
 			},
 		},
 		"import_ca_cert": rschema.StringAttribute{
@@ -13838,7 +14265,7 @@ var tlsCaCfgDatasourceSchema = dschema.Schema{
 	Attributes: map[string]dschema.Attribute{
 		"name": dschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this TLS CA within the tenant.",
+			MarkdownDescription: "Unique name of this TLS CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 		},
 		"pathlen_constraint": dschema.Int64Attribute{
 			Computed:            true,
@@ -13895,7 +14322,7 @@ var tlsCaCfgDatasourceSchema = dschema.Schema{
 		"kem_groups": dschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API and EST endpoints, applied to the\nrunning listeners within about a minute of the change\n(no restart needed, existing connections unaffected).\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
+			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API, EST and image registry (port 4848)\nendpoints, applied to the running listeners within about\na minute of the change. No restart is needed and existing\nconnections are unaffected; new connections are refused\nfor a moment while each listener is updated.\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
 		},
 		"subject": dschema.StringAttribute{
 			Computed:            true,
@@ -14223,7 +14650,7 @@ var tlsCaCfgEphemeralSchema = eschema.Schema{
 	Attributes: map[string]eschema.Attribute{
 		"name": eschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this TLS CA within the tenant.",
+			MarkdownDescription: "Unique name of this TLS CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 		},
 		"pathlen_constraint": eschema.Int64Attribute{
 			Computed:            true,
@@ -14280,7 +14707,7 @@ var tlsCaCfgEphemeralSchema = eschema.Schema{
 		"kem_groups": eschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API and EST endpoints, applied to the\nrunning listeners within about a minute of the change\n(no restart needed, existing connections unaffected).\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
+			MarkdownDescription: "Optional preferred TLS 1.3 key-share groups for handshakes\nthat serve a certificate issued under this CA. The order\nof the list is the negotiation preference (first entry is\ntried first). When the list is empty (the default) a\nbuilt-in hybrid-first preference is used: x25519-mlkem-768\nfollowed by the standard classical elliptic-curve groups,\nso key exchange is quantum-safe whenever the peer supports\nit and classical otherwise. Set the single entry 'none' to\nuse the standard classical groups only.\n\nThis leaf-list takes effect when set on the api-root CA:\nit becomes the server-side group preference of the\nControl Tower API, EST and image registry (port 4848)\nendpoints, applied to the running listeners within about\na minute of the change. No restart is needed and existing\nconnections are unaffected; new connections are refused\nfor a moment while each listener is updated.\nBecause the server's preference order decides the\nnegotiated group, peers that support the preferred group\nswitch to it on their next handshake. On other CAs the\nsetting is stored but has no effect: certificates issued\nto devices and applications are used by their own TLS\nstacks, whose group negotiation the platform does not\ncontrol.\n\nSetting this leaf-list to a pure post-quantum entry\n(mlkem-512/768/1024) requires that all peers can\nnegotiate the group; for a phased rollout prefer a\nhybrid such as x25519-mlkem-768 which falls back to\nX25519 if the peer lacks ML-KEM support.",
 		},
 		"subject": eschema.StringAttribute{
 			Computed:            true,
@@ -14917,7 +15344,7 @@ var sshCaCfgResourceSchema = rschema.Schema{
 	Attributes: map[string]rschema.Attribute{
 		"name": rschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this SSH CA within the tenant.",
+			MarkdownDescription: "Unique name of this SSH CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.RequiresReplace(),
 			},
@@ -14931,6 +15358,7 @@ var sshCaCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("ca_key"), path.MatchRoot("ca_key_wo"), path.MatchRelative().AtParent().AtName("private_key"), path.MatchRoot("private_key_wo"), path.MatchRelative().AtParent().AtName("public_key")},
 			},
 		},
 		"key_curve": rschema.StringAttribute{
@@ -14942,6 +15370,7 @@ var sshCaCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("ca_key"), path.MatchRoot("ca_key_wo"), path.MatchRelative().AtParent().AtName("private_key"), path.MatchRoot("private_key_wo"), path.MatchRelative().AtParent().AtName("public_key")},
 			},
 		},
 		"key_size": rschema.Int32Attribute{
@@ -14950,6 +15379,7 @@ var sshCaCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Key size in bits used when `key-type` is `rsa`.",
 			PlanModifiers: []planmodifier.Int32{
 				int32planmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("ca_key"), path.MatchRoot("ca_key_wo"), path.MatchRelative().AtParent().AtName("private_key"), path.MatchRoot("private_key_wo"), path.MatchRelative().AtParent().AtName("public_key")},
 			},
 		},
 		"ca_key": rschema.StringAttribute{
@@ -15035,7 +15465,7 @@ var sshCaCfgDatasourceSchema = dschema.Schema{
 	Attributes: map[string]dschema.Attribute{
 		"name": dschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this SSH CA within the tenant.",
+			MarkdownDescription: "Unique name of this SSH CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 		},
 		"key_type": dschema.StringAttribute{
 			Computed:            true,
@@ -15091,7 +15521,7 @@ var sshCaCfgEphemeralSchema = eschema.Schema{
 	Attributes: map[string]eschema.Attribute{
 		"name": eschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Unique name of this SSH CA within the tenant.",
+			MarkdownDescription: "Unique name of this SSH CA within the tenant. The name is a\nsegment of the CA's REST path, so a new CA's name can not\ncontain /, ?, #, \\, % or a control character, and can not be\n. or ..",
 		},
 		"key_type": eschema.StringAttribute{
 			Computed:            true,
@@ -15343,7 +15773,7 @@ var vaultSecretCfgResourceSchema = rschema.Schema{
 		"allow_application_access": rschema.ListAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nThe special value `*` indicates that all applications have access.",
+			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nInit containers count as containers: an init container is\nmatched by its name in the container position, i.e.\n`<application>.<service>.<init-container>`, and is included\nwhen the container part is left out.\n\nThe special value `*` indicates that all applications have access.",
 		},
 		"allow_tenant_access": rschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -15588,7 +16018,7 @@ var vaultSecretCfgDatasourceSchema = dschema.Schema{
 		"allow_application_access": dschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nThe special value `*` indicates that all applications have access.",
+			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nInit containers count as containers: an init container is\nmatched by its name in the container position, i.e.\n`<application>.<service>.<init-container>`, and is included\nwhen the container part is left out.\n\nThe special value `*` indicates that all applications have access.",
 		},
 		"allow_tenant_access": dschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -15796,7 +16226,7 @@ var vaultSecretCfgEphemeralSchema = eschema.Schema{
 		"allow_application_access": eschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nThe special value `*` indicates that all applications have access.",
+			MarkdownDescription: "Allow listed applications to access the secret from the\napplication specification.\n\nIf this field and `allow-tenant-access` are set, both checks\nmust succeed for access to be granted.\n\nThe string should be\n\n     <application>.<service>.<container>\n\nwhere trailing parts may be left out to indicate that all\ncontainers have access, or all services have access, ie\n\n     <application>.<service>\n\nto allow all containers in a service access, or\n\n     <application>\n\nto allow all containers in all services in an application\naccess.\n\nInit containers count as containers: an init container is\nmatched by its name in the container position, i.e.\n`<application>.<service>.<init-container>`, and is included\nwhen the container part is left out.\n\nThe special value `*` indicates that all applications have access.",
 		},
 		"allow_tenant_access": eschema.ListAttribute{
 			ElementType:         types.StringType,
@@ -15970,7 +16400,7 @@ var jwtIssuerRoleCfgResourceSchema = rschema.Schema{
 			Optional:            true,
 			MarkdownDescription: "Pin the JWS algorithm. Must be compatible with the issuer's\nsigning-key cipher. If omitted, the algorithm is derived\nfrom the cipher.",
 			Validators: []validator.String{
-				stringvalidator.OneOf("ES256", "ES384", "RS256", "EdDSA"),
+				stringvalidator.OneOf("ES256", "ES384", "ES512", "RS256", "EdDSA"),
 			},
 		},
 		"fixed_claims": rschema.ListNestedAttribute{
@@ -16599,6 +17029,7 @@ var transformRoleCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pattern"), path.MatchRelative().AtParent().AtName("alphabet")},
 			},
 		},
 		"pattern": rschema.StringAttribute{
@@ -16709,6 +17140,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Number of digits to enter as passcode.",
 			PlanModifiers: []planmodifier.Int32{
 				int32planmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"algorithm": rschema.StringAttribute{
@@ -16720,6 +17152,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"key_size": rschema.Int32Attribute{
@@ -16728,6 +17161,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Size of secret key. Default depends on algorithm\n\n   sha1: 20\n   sha224: 32\n   sha256: 32\n   sha384: 64\n   sha512: 64",
 			PlanModifiers: []planmodifier.Int32{
 				int32planmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"period": rschema.StringAttribute{
@@ -16736,6 +17170,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Re-generation period.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"issuer": rschema.StringAttribute{
@@ -16744,6 +17179,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "The issuer parameter is a string value indicating the\nprovider or service this account is associated with,\nURL-encoded according to RFC 3986. If the issuer\nparameter is absent it will default to `unknown`.\nThe string may not contain colon.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"account_name": rschema.StringAttribute{
@@ -16752,6 +17188,7 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "A unique name associated with the account. Typically\nthe users email address is used. The string may not\ncontain colon. The only purpose of this string is to\nhelp the end user associate the instance with the\nusage.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"skew": rschema.Int32Attribute{
@@ -16760,23 +17197,25 @@ var totpCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Number of periods before and after that are considered\nvalid, ie a skew of 1 allows codes that were valid one\nperiod before and are valid one period after to be valid\nfor the current period. This allows for some clock skew.",
 			PlanModifiers: []planmodifier.Int32{
 				int32planmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo")},
 			},
 		},
 		"passcode32": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.",
+			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.\n\nThe secret can be given as authenticator apps write it:\nwith or without the `=` padding, in upper or lower case,\nand in groups with spaces between them. It is stored, and\nshown in the URL, in upper case with its padding.",
 			Sensitive:           true,
 			Validators: []validator.String{
 				stringvalidator.ConflictsWith(path.MatchRoot("passcode32_wo")),
 			},
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("from_url"), path.MatchRoot("from_url_wo"), path.MatchRoot("passcode32_wo")},
 			},
 		},
 		"from_url": rschema.StringAttribute{
 			Optional:            true,
-			MarkdownDescription: "Setup configuration from a TOTP URL.",
+			MarkdownDescription: "Setup configuration from a TOTP URL. The secret in the\nURL can be without the `=` padding and in lower case.",
 			Sensitive:           true,
 			Validators: []validator.String{
 				stringvalidator.ConflictsWith(path.MatchRoot("from_url_wo")),
@@ -16877,12 +17316,12 @@ var totpCfgDatasourceSchema = dschema.Schema{
 		},
 		"passcode32": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.",
+			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.\n\nThe secret can be given as authenticator apps write it:\nwith or without the `=` padding, in upper or lower case,\nand in groups with spaces between them. It is stored, and\nshown in the URL, in upper case with its padding.",
 			Sensitive:           true,
 		},
 		"from_url": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Setup configuration from a TOTP URL.",
+			MarkdownDescription: "Setup configuration from a TOTP URL. The secret in the\nURL can be without the `=` padding and in lower case.",
 			Sensitive:           true,
 		},
 		"distribute": dschema.SingleNestedAttribute{
@@ -16945,12 +17384,12 @@ var totpCfgEphemeralSchema = eschema.Schema{
 		},
 		"passcode32": eschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.",
+			MarkdownDescription: "Optional pre-shared TOTP secret in base32 encoding.\nWhen supplied, this value is used in place of a randomly\ngenerated secret.\n\nThe secret can be given as authenticator apps write it:\nwith or without the `=` padding, in upper or lower case,\nand in groups with spaces between them. It is stored, and\nshown in the URL, in upper case with its padding.",
 			Sensitive:           true,
 		},
 		"from_url": eschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Setup configuration from a TOTP URL.",
+			MarkdownDescription: "Setup configuration from a TOTP URL. The secret in the\nURL can be without the `=` padding and in lower case.",
 			Sensitive:           true,
 		},
 		"distribute": eschema.SingleNestedAttribute{
@@ -17473,6 +17912,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Use the system root CA certificate bundle when validating the\nTLS certificate of the discovery and JWKS endpoints.",
 			PlanModifiers: []planmodifier.Bool{
 				boolplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_server_name_indication": rschema.StringAttribute{
@@ -17485,6 +17925,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Verify the TLS certificate of the discovery and JWKS endpoints.\nShould only be set to false in test environments, never in\nproduction.",
 			PlanModifiers: []planmodifier.Bool{
 				boolplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_refresh_interval": rschema.StringAttribute{
@@ -17493,6 +17934,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "How often to refresh the JWKS from the discovery\nendpoint. Lower values pick up provider key rotations\nfaster at the cost of more load on the provider.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_request_timeout": rschema.StringAttribute{
@@ -17501,6 +17943,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Timeout for the HTTP request that retrieves the JWKS.\nIf a refresh does not complete within this duration,\npreviously cached keys continue to be used until\n`jwks-cache-max-age` is reached.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_cache_max_age": rschema.StringAttribute{
@@ -17509,6 +17952,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Maximum age that cached JWKS keys may be served when\nthe issuer is unreachable. Once the cached keys are\nolder than this, token validation fails until a fresh\nJWKS can be fetched.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"pem_keys": rschema.ListAttribute{
@@ -17519,7 +17963,7 @@ var jwtAuthCfgResourceSchema = rschema.Schema{
 		"allowed_algorithms": rschema.ListAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'rs256'. The default set is: 'es256', 'es384', 'rs256'.",
+			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'es512', 'rs256'. The default set is: 'es256', 'es384', 'es512',\n'rs256'. A configuration saved before 'es512' was added keeps\nthe set it was saved with; add 'es512' to it to accept tokens\nsigned with a P-521 key.",
 		},
 		"allowed_clock_skew": rschema.StringAttribute{
 			Optional:            true,
@@ -17622,7 +18066,7 @@ var jwtAuthCfgDatasourceSchema = dschema.Schema{
 		"allowed_algorithms": dschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'rs256'. The default set is: 'es256', 'es384', 'rs256'.",
+			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'es512', 'rs256'. The default set is: 'es256', 'es384', 'es512',\n'rs256'. A configuration saved before 'es512' was added keeps\nthe set it was saved with; add 'es512' to it to accept tokens\nsigned with a P-521 key.",
 		},
 		"allowed_clock_skew": dschema.StringAttribute{
 			Computed:            true,
@@ -17687,6 +18131,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Use the system root CA certificate bundle when validating the\nTLS certificate of jwks-uri.",
 			PlanModifiers: []planmodifier.Bool{
 				boolplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_server_name_indication": rschema.StringAttribute{
@@ -17699,6 +18144,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Verify the TLS certificate of jwks-uri. Should only be set to\nfalse in test environments, never in production.",
 			PlanModifiers: []planmodifier.Bool{
 				boolplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_refresh_interval": rschema.StringAttribute{
@@ -17707,6 +18153,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "How often to refresh the JWKS from `jwks-uri`. Lower\nvalues pick up issuer key rotations faster at the cost\nof more load on the JWKS endpoint.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_request_timeout": rschema.StringAttribute{
@@ -17715,6 +18162,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Timeout for the HTTP request that retrieves the JWKS.\nIf a refresh does not complete within this duration,\npreviously cached keys continue to be used until\n`jwks-cache-max-age` is reached.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"jwks_cache_max_age": rschema.StringAttribute{
@@ -17723,6 +18171,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 			MarkdownDescription: "Maximum age that cached JWKS keys may be served when\nthe issuer is unreachable. Once the cached keys are\nolder than this, token validation fails until a fresh\nJWKS can be fetched.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
+				nullIfConfigured{path.MatchRelative().AtParent().AtName("pem_keys")},
 			},
 		},
 		"pem_keys": rschema.ListAttribute{
@@ -17733,7 +18182,7 @@ var spiffeCfgResourceSchema = rschema.Schema{
 		"allowed_algorithms": rschema.ListAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'rs256'. The default set is: 'es256', 'es384', 'rs256'.",
+			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'es512', 'rs256'. The default set is: 'es256', 'es384', 'es512',\n'rs256'. A configuration saved before 'es512' was added keeps\nthe set it was saved with; add 'es512' to it to accept tokens\nsigned with a P-521 key.",
 		},
 		"allowed_clock_skew": rschema.StringAttribute{
 			Optional:            true,
@@ -17953,7 +18402,7 @@ var spiffeCfgDatasourceSchema = dschema.Schema{
 		"allowed_algorithms": dschema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'rs256'. The default set is: 'es256', 'es384', 'rs256'.",
+			MarkdownDescription: "JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',\n'es512', 'rs256'. The default set is: 'es256', 'es384', 'es512',\n'rs256'. A configuration saved before 'es512' was added keeps\nthe set it was saved with; add 'es512' to it to accept tokens\nsigned with a P-521 key.",
 		},
 		"allowed_clock_skew": dschema.StringAttribute{
 			Computed:            true,
@@ -18107,7 +18556,7 @@ var spiffeSettingsCfgResourceSchema = rschema.Schema{
 		},
 		"jwt_signing_key": rschema.StringAttribute{
 			Optional:            true,
-			MarkdownDescription: "Name of transit key to use when signing SPIFFE JWTs. The key\nshould be of type ecdsa-p256, ecdsa-p384, or rsa-2048 or\nstronger. The recommendation is ecdsa-p256.\n\nIf not set, JWT-SVIDs will not be issued even if\ntoken-spiffe-jwt is configured on a role.\n\nThe signing key should be configured to rotate every 6-12\nmonths. Use 3-6 months for stronger security posture.",
+			MarkdownDescription: "Name of transit key to use when signing SPIFFE JWTs. The key\nshould be of type ecdsa-p256, ecdsa-p384, ecdsa-p521, or\nrsa-2048 or stronger. The recommendation is ecdsa-p256.\n\nIf not set, JWT-SVIDs will not be issued even if\ntoken-spiffe-jwt is configured on a role.\n\nThe signing key should be configured to rotate every 6-12\nmonths. Use 3-6 months for stronger security posture.",
 		},
 		"jwt_issuer": rschema.StringAttribute{
 			Optional:            true,
@@ -18125,7 +18574,7 @@ var spiffeSettingsCfgDatasourceSchema = dschema.Schema{
 		},
 		"jwt_signing_key": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Name of transit key to use when signing SPIFFE JWTs. The key\nshould be of type ecdsa-p256, ecdsa-p384, or rsa-2048 or\nstronger. The recommendation is ecdsa-p256.\n\nIf not set, JWT-SVIDs will not be issued even if\ntoken-spiffe-jwt is configured on a role.\n\nThe signing key should be configured to rotate every 6-12\nmonths. Use 3-6 months for stronger security posture.",
+			MarkdownDescription: "Name of transit key to use when signing SPIFFE JWTs. The key\nshould be of type ecdsa-p256, ecdsa-p384, ecdsa-p521, or\nrsa-2048 or stronger. The recommendation is ecdsa-p256.\n\nIf not set, JWT-SVIDs will not be issued even if\ntoken-spiffe-jwt is configured on a role.\n\nThe signing key should be configured to rotate every 6-12\nmonths. Use 3-6 months for stronger security posture.",
 		},
 		"jwt_issuer": dschema.StringAttribute{
 			Computed:            true,
@@ -18775,7 +19224,7 @@ var oidcSvcRoleCfgResourceSchema = rschema.Schema{
 		},
 		"logout_uri": rschema.StringAttribute{
 			Optional:            true,
-			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked.",
+			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked. Must be an http or https URL.",
 		},
 		"verbose_logging": rschema.BoolAttribute{
 			Optional:            true,
@@ -19033,7 +19482,7 @@ var oidcSvcRoleCfgDatasourceSchema = dschema.Schema{
 		},
 		"logout_uri": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked.",
+			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked. Must be an http or https URL.",
 		},
 		"verbose_logging": dschema.BoolAttribute{
 			Computed:            true,
@@ -19222,7 +19671,7 @@ var oidcSvcRoleCfgEphemeralSchema = eschema.Schema{
 		},
 		"logout_uri": eschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked.",
+			MarkdownDescription: "If the backend Openid Connect service does not have the\nend_session_endpont capability, then an explicit logout\nuri can be configured. It will be used when the\noidc-logout RPC is invoked. Must be an http or https URL.",
 		},
 		"verbose_logging": eschema.BoolAttribute{
 			Computed:            true,
@@ -20382,7 +20831,7 @@ var userpassCfgResourceSchema = rschema.Schema{
 	Attributes: map[string]rschema.Attribute{
 		"name": rschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant.",
+			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant. A new account's name can not contain\n/, ?, # or %.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.RequiresReplace(),
 			},
@@ -20622,7 +21071,7 @@ var userpassCfgDatasourceSchema = dschema.Schema{
 	Attributes: map[string]dschema.Attribute{
 		"name": dschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant.",
+			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant. A new account's name can not contain\n/, ?, # or %.",
 		},
 		"fullname": dschema.StringAttribute{
 			Computed:            true,
@@ -20792,7 +21241,7 @@ var userpassCfgEphemeralSchema = eschema.Schema{
 	Attributes: map[string]eschema.Attribute{
 		"name": eschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant.",
+			MarkdownDescription: "The username for this account. Must be an email address and\nunique within the tenant. A new account's name can not contain\n/, ?, # or %.",
 		},
 		"fullname": eschema.StringAttribute{
 			Computed:            true,
@@ -21589,4 +22038,69 @@ var entityCfgEphemeralSchema = eschema.Schema{
 			},
 		},
 	},
+}
+
+// nullIfConfigured plans an attribute as null when it is not configured
+// but one of the given attributes is: an attribute of another case of
+// its choice, or its write-only variant.
+type nullIfConfigured []path.Expression
+
+func (m nullIfConfigured) Description(context.Context) string {
+	return "Null when another case of the choice, or the write-only variant, " +
+		"is configured."
+}
+
+func (m nullIfConfigured) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m nullIfConfigured) configured(ctx context.Context, config tfsdk.Config, expr path.Expression, diags *diag.Diagnostics) bool {
+	for _, other := range m {
+		paths, d := config.PathMatches(ctx, expr.Merge(other))
+		diags.Append(d...)
+		for _, p := range paths {
+			var v attr.Value
+			diags.Append(config.GetAttribute(ctx, p, &v)...)
+			if v != nil && !v.IsNull() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m nullIfConfigured) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.StringNull()
+	}
+}
+
+func (m nullIfConfigured) PlanModifyBool(ctx context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.BoolNull()
+	}
+}
+
+func (m nullIfConfigured) PlanModifyInt64(ctx context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.Int64Null()
+	}
+}
+
+func (m nullIfConfigured) PlanModifyInt32(ctx context.Context, req planmodifier.Int32Request, resp *planmodifier.Int32Response) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.Int32Null()
+	}
+}
+
+func (m nullIfConfigured) PlanModifyFloat64(ctx context.Context, req planmodifier.Float64Request, resp *planmodifier.Float64Response) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.Float64Null()
+	}
+}
+
+func (m nullIfConfigured) PlanModifySet(ctx context.Context, req planmodifier.SetRequest, resp *planmodifier.SetResponse) {
+	if req.ConfigValue.IsNull() && m.configured(ctx, req.Config, req.PathExpression, &resp.Diagnostics) {
+		resp.PlanValue = types.SetNull(req.PlanValue.ElementType(ctx))
+	}
 }

@@ -89,7 +89,7 @@ named claim into the named meta attribute.
 - `logout_uri` (String) If the backend Openid Connect service does not have the
 end_session_endpont capability, then an explicit logout
 uri can be configured. It will be used when the
-oidc-logout RPC is invoked.
+oidc-logout RPC is invoked. Must be an http or https URL.
 - `oidc_scopes` (List of String) Scopes to request from OIDC server. The openid scope is always added.
 - `policies_claim` (String) Name of a token claim whose value lists the policies to
 attach to the issued strongbox token. The claim must contain

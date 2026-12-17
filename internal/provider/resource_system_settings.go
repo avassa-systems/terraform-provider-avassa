@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -71,12 +72,21 @@ func (r *systemSettingsResource) Create(ctx context.Context, req resource.Create
 	}
 
 	getResult, err := clients.GetSystemSettings(ctx, r.client)
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -158,12 +168,12 @@ func (r *systemSettingsResource) Update(ctx context.Context, req resource.Update
 	}
 
 	getResult, err := clients.GetSystemSettings(ctx, r.client)
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 
@@ -657,6 +667,11 @@ func planToSystemSettingsSiteDefaultsSDK(ctx context.Context, plan *systemSettin
 		diags.Append(subDiags...)
 		result.ParentClusterAddress = sub
 	}
+	if plan.Mdns != nil {
+		sub, subDiags := planToSystemSettingsSiteDefaultsMdnsSDK(ctx, plan.Mdns)
+		diags.Append(subDiags...)
+		result.Mdns = sub
+	}
 	return result, diags
 }
 
@@ -702,6 +717,11 @@ func stateFromSystemSettingsSiteDefaultsSDK(ctx context.Context, settings *model
 		sub, subDiags := stateFromSystemSettingsSiteDefaultsParentClusterAddressSDK(ctx, settings.ParentClusterAddress)
 		diags.Append(subDiags...)
 		state.ParentClusterAddress = &sub
+	}
+	if settings.Mdns != nil {
+		sub, subDiags := stateFromSystemSettingsSiteDefaultsMdnsSDK(ctx, settings.Mdns)
+		diags.Append(subDiags...)
+		state.Mdns = &sub
 	}
 	return state, diags
 }
@@ -884,6 +904,118 @@ func stateFromSystemSettingsSiteDefaultsParentClusterAddressSDK(ctx context.Cont
 		state.CaCert = ava_ca_cert(types.StringValue(string(*settings.CaCert)))
 	} else {
 		state.CaCert = ava_ca_cert(types.StringNull())
+	}
+	return state, diags
+}
+
+func planToSystemSettingsSiteDefaultsMdnsSDK(ctx context.Context, plan *systemSettingsSiteDefaultsMdnsCfg) (*model.SystemSettingsSiteDefaultsMdnsCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SystemSettingsSiteDefaultsMdnsCfg{}
+
+	if plan.Publish != nil {
+		sub, subDiags := planToSystemSettingsSiteDefaultsMdnsPublishSDK(ctx, plan.Publish)
+		diags.Append(subDiags...)
+		result.Publish = sub
+	}
+	if plan.Lookup != nil {
+		sub, subDiags := planToSystemSettingsSiteDefaultsMdnsLookupSDK(ctx, plan.Lookup)
+		diags.Append(subDiags...)
+		result.Lookup = sub
+	}
+	return result, diags
+}
+
+func stateFromSystemSettingsSiteDefaultsMdnsSDK(ctx context.Context, settings *model.SystemSettingsSiteDefaultsMdnsCfg) (systemSettingsSiteDefaultsMdnsCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state systemSettingsSiteDefaultsMdnsCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	if settings.Publish != nil {
+		sub, subDiags := stateFromSystemSettingsSiteDefaultsMdnsPublishSDK(ctx, settings.Publish)
+		diags.Append(subDiags...)
+		state.Publish = &sub
+	}
+	if settings.Lookup != nil {
+		sub, subDiags := stateFromSystemSettingsSiteDefaultsMdnsLookupSDK(ctx, settings.Lookup)
+		diags.Append(subDiags...)
+		state.Lookup = &sub
+	}
+	return state, diags
+}
+
+func planToSystemSettingsSiteDefaultsMdnsPublishSDK(ctx context.Context, plan *systemSettingsSiteDefaultsMdnsPublishCfg) (*model.SystemSettingsSiteDefaultsMdnsPublishCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SystemSettingsSiteDefaultsMdnsPublishCfg{}
+
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() {
+		result.Enabled = plan.Enabled.ValueBoolPointer()
+	}
+	if !plan.Hostname.IsNull() && !plan.Hostname.IsUnknown() {
+		result.Hostname = plan.Hostname.ValueBoolPointer()
+	}
+	if !plan.Apps.IsNull() && !plan.Apps.IsUnknown() {
+		result.Apps = plan.Apps.ValueBoolPointer()
+	}
+	if !plan.IncludeTnt.IsNull() && !plan.IncludeTnt.IsUnknown() {
+		result.IncludeTnt = plan.IncludeTnt.ValueStringPointer()
+	}
+	return result, diags
+}
+
+func stateFromSystemSettingsSiteDefaultsMdnsPublishSDK(ctx context.Context, settings *model.SystemSettingsSiteDefaultsMdnsPublishCfg) (systemSettingsSiteDefaultsMdnsPublishCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state systemSettingsSiteDefaultsMdnsPublishCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	state.Enabled = types.BoolPointerValue(settings.Enabled)
+	state.Hostname = types.BoolPointerValue(settings.Hostname)
+	state.Apps = types.BoolPointerValue(settings.Apps)
+	state.IncludeTnt = types.StringPointerValue(settings.IncludeTnt)
+	return state, diags
+}
+
+func planToSystemSettingsSiteDefaultsMdnsLookupSDK(ctx context.Context, plan *systemSettingsSiteDefaultsMdnsLookupCfg) (*model.SystemSettingsSiteDefaultsMdnsLookupCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SystemSettingsSiteDefaultsMdnsLookupCfg{}
+
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() {
+		result.Enabled = plan.Enabled.ValueBoolPointer()
+	}
+	if !types.String(plan.Domain).IsNull() && !types.String(plan.Domain).IsUnknown() {
+		v := model.Inet_domain_name(types.String(plan.Domain).ValueString())
+		result.Domain = &v
+	}
+	return result, diags
+}
+
+func stateFromSystemSettingsSiteDefaultsMdnsLookupSDK(ctx context.Context, settings *model.SystemSettingsSiteDefaultsMdnsLookupCfg) (systemSettingsSiteDefaultsMdnsLookupCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state systemSettingsSiteDefaultsMdnsLookupCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	state.Enabled = types.BoolPointerValue(settings.Enabled)
+	if settings.Domain != nil {
+		state.Domain = inet_domain_name(types.StringValue(string(*settings.Domain)))
+	} else {
+		state.Domain = inet_domain_name(types.StringNull())
 	}
 	return state, diags
 }
