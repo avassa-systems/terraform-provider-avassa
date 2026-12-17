@@ -32,7 +32,10 @@ resource "avassa_jwt_auth" "example" {
 ### Optional
 
 - `allowed_algorithms` (List of String) JOSE algorithms accepted for signatures, e.g. 'es256', 'es384',
-'rs256'. The default set is: 'es256', 'es384', 'rs256'.
+'es512', 'rs256'. The default set is: 'es256', 'es384', 'es512',
+'rs256'. A configuration saved before 'es512' was added keeps
+the set it was saved with; add 'es512' to it to accept tokens
+signed with a P-521 key.
 - `allowed_clock_skew` (String) Maximum permitted difference between the local clock and
 the token issuer's clock when validating the `exp`, `nbf`,
 and `iat` claims. A token is rejected if its time claims

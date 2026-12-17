@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -71,12 +72,21 @@ func (r *spiffeResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	getResult, err := clients.GetSpiffe(ctx, r.client, types.String(plan.Name).ValueString())
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -117,6 +127,41 @@ func (r *spiffeResource) Create(ctx context.Context, req resource.CreateRequest,
 		newState.VerboseLogging = plan.VerboseLogging
 	}
 	newState.AllowedAlgorithms = plan.AllowedAlgorithms
+	for i0 := range newState.SpiffeIdPatterns {
+		d0 := &newState.SpiffeIdPatterns[i0]
+		for j0 := range plan.SpiffeIdPatterns {
+			s0 := &plan.SpiffeIdPatterns[j0]
+			if d0.Name.Equal(s0.Name) {
+				if s0.TokenTtl.IsNull() {
+					d0.TokenTtl = s0.TokenTtl
+				}
+				if s0.TokenMaxTtl.IsNull() {
+					d0.TokenMaxTtl = s0.TokenMaxTtl
+				}
+				if s0.TokenAutoBoundCidrs.IsNull() {
+					d0.TokenAutoBoundCidrs = s0.TokenAutoBoundCidrs
+				}
+				if s0.TokenExplicitMaxTtl.IsNull() {
+					d0.TokenExplicitMaxTtl = s0.TokenExplicitMaxTtl
+				}
+				if s0.TokenNoDefaultPolicy.IsNull() {
+					d0.TokenNoDefaultPolicy = s0.TokenNoDefaultPolicy
+				}
+				if s0.TokenNumUses.IsNull() {
+					d0.TokenNumUses = s0.TokenNumUses
+				}
+				if s0.TokenPeriod.IsNull() {
+					d0.TokenPeriod = s0.TokenPeriod
+				}
+				if s0.TokenType.IsNull() {
+					d0.TokenType = s0.TokenType
+				}
+				if s0.TokenRenewable.IsNull() {
+					d0.TokenRenewable = s0.TokenRenewable
+				}
+			}
+		}
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
@@ -151,6 +196,41 @@ func (r *spiffeResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if state.Dist == nil {
 		newState.Dist = nil
 	}
+	for i0 := range newState.SpiffeIdPatterns {
+		d0 := &newState.SpiffeIdPatterns[i0]
+		for j0 := range state.SpiffeIdPatterns {
+			s0 := &state.SpiffeIdPatterns[j0]
+			if d0.Name.Equal(s0.Name) {
+				if s0.TokenTtl.IsNull() {
+					d0.TokenTtl = s0.TokenTtl
+				}
+				if s0.TokenMaxTtl.IsNull() {
+					d0.TokenMaxTtl = s0.TokenMaxTtl
+				}
+				if s0.TokenAutoBoundCidrs.IsNull() {
+					d0.TokenAutoBoundCidrs = s0.TokenAutoBoundCidrs
+				}
+				if s0.TokenExplicitMaxTtl.IsNull() {
+					d0.TokenExplicitMaxTtl = s0.TokenExplicitMaxTtl
+				}
+				if s0.TokenNoDefaultPolicy.IsNull() {
+					d0.TokenNoDefaultPolicy = s0.TokenNoDefaultPolicy
+				}
+				if s0.TokenNumUses.IsNull() {
+					d0.TokenNumUses = s0.TokenNumUses
+				}
+				if s0.TokenPeriod.IsNull() {
+					d0.TokenPeriod = s0.TokenPeriod
+				}
+				if s0.TokenType.IsNull() {
+					d0.TokenType = s0.TokenType
+				}
+				if s0.TokenRenewable.IsNull() {
+					d0.TokenRenewable = s0.TokenRenewable
+				}
+			}
+		}
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, result.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
@@ -177,12 +257,12 @@ func (r *spiffeResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	getResult, err := clients.GetSpiffe(ctx, r.client, string(obj.Name))
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 
@@ -223,6 +303,41 @@ func (r *spiffeResource) Update(ctx context.Context, req resource.UpdateRequest,
 		newState.VerboseLogging = plan.VerboseLogging
 	}
 	newState.AllowedAlgorithms = plan.AllowedAlgorithms
+	for i0 := range newState.SpiffeIdPatterns {
+		d0 := &newState.SpiffeIdPatterns[i0]
+		for j0 := range plan.SpiffeIdPatterns {
+			s0 := &plan.SpiffeIdPatterns[j0]
+			if d0.Name.Equal(s0.Name) {
+				if s0.TokenTtl.IsNull() {
+					d0.TokenTtl = s0.TokenTtl
+				}
+				if s0.TokenMaxTtl.IsNull() {
+					d0.TokenMaxTtl = s0.TokenMaxTtl
+				}
+				if s0.TokenAutoBoundCidrs.IsNull() {
+					d0.TokenAutoBoundCidrs = s0.TokenAutoBoundCidrs
+				}
+				if s0.TokenExplicitMaxTtl.IsNull() {
+					d0.TokenExplicitMaxTtl = s0.TokenExplicitMaxTtl
+				}
+				if s0.TokenNoDefaultPolicy.IsNull() {
+					d0.TokenNoDefaultPolicy = s0.TokenNoDefaultPolicy
+				}
+				if s0.TokenNumUses.IsNull() {
+					d0.TokenNumUses = s0.TokenNumUses
+				}
+				if s0.TokenPeriod.IsNull() {
+					d0.TokenPeriod = s0.TokenPeriod
+				}
+				if s0.TokenType.IsNull() {
+					d0.TokenType = s0.TokenType
+				}
+				if s0.TokenRenewable.IsNull() {
+					d0.TokenRenewable = s0.TokenRenewable
+				}
+			}
+		}
+	}
 	common.WriteETagToPrivate(ctx, resp.Private, getResult.ETag, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }

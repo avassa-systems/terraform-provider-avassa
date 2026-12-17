@@ -42,8 +42,8 @@ When omitted, the issuer is auto-derived as
 https://api.<global-domain>/<tenant-uuid>, where the tenant UUID
 is a stable opaque identifier stored in the tenant object.
 - `jwt_signing_key` (String) Name of transit key to use when signing SPIFFE JWTs. The key
-should be of type ecdsa-p256, ecdsa-p384, or rsa-2048 or
-stronger. The recommendation is ecdsa-p256.
+should be of type ecdsa-p256, ecdsa-p384, ecdsa-p521, or
+rsa-2048 or stronger. The recommendation is ecdsa-p256.
 
 If not set, JWT-SVIDs will not be issued even if
 token-spiffe-jwt is configured on a role.

@@ -566,6 +566,16 @@ here must mount it (in the `container/mounts` list). (see [below for nested sche
 Read-Only:
 
 - `additional_capabilities` (List of String) Grant the container additional capabilities.
+
+A container also has the container engine's default set of
+capabilities, whether or not these are listed and whether or
+not a policy allows them. With Docker that is `CAP_CHOWN`,
+`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,
+`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,
+`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,
+`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's
+default leaves out `CAP_NET_RAW`, `CAP_MKNOD` and
+`CAP_AUDIT_WRITE`.
 - `approle` (String) If set, the container will have SYS_APPROLE_SECRET_ID
 available as a service variable, so that it can securely
 access the system API.  The secret id is generated just
@@ -803,14 +813,19 @@ container.  If this parameter is not configured, the
 file is mounted as its `name`.
 - `name` (String) Mount this file from the volume.
 
-If the volume references a filesystem, this name is the full
-name of the file in the filesystem.
-
 If the volume references a config map, this name is the name
 of an item in the config map.
 
 If the volume references a vault secret, this name is
 the name of an entry in the secret's `dict`.
+
+If the volume references an artifact that is a directory,
+this name is the path of a regular file or a directory in
+it, for example `weights/model.safetensors`.  The path must
+be relative, must not contain `..` components, and must not
+pass through a symbolic link.  An artifact that is a single
+file cannot be mounted with `files`; use `mount-path`
+instead.
 
 
 
@@ -1125,6 +1140,16 @@ before stopping it.
 Read-Only:
 
 - `additional_capabilities` (List of String) Grant the container additional capabilities.
+
+A container also has the container engine's default set of
+capabilities, whether or not these are listed and whether or
+not a policy allows them. With Docker that is `CAP_CHOWN`,
+`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,
+`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,
+`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,
+`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's
+default leaves out `CAP_NET_RAW`, `CAP_MKNOD` and
+`CAP_AUDIT_WRITE`.
 - `approle` (String) If set, the container will have SYS_APPROLE_SECRET_ID
 available as a service variable, so that it can securely
 access the system API.  The secret id is generated just
@@ -1347,14 +1372,19 @@ container.  If this parameter is not configured, the
 file is mounted as its `name`.
 - `name` (String) Mount this file from the volume.
 
-If the volume references a filesystem, this name is the full
-name of the file in the filesystem.
-
 If the volume references a config map, this name is the name
 of an item in the config map.
 
 If the volume references a vault secret, this name is
 the name of an entry in the secret's `dict`.
+
+If the volume references an artifact that is a directory,
+this name is the path of a regular file or a directory in
+it, for example `weights/model.safetensors`.  The path must
+be relative, must not contain `..` components, and must not
+pass through a symbolic link.  An artifact that is a single
+file cannot be mounted with `files`; use `mount-path`
+instead.
 
 
 
@@ -1445,7 +1475,8 @@ explicitly added to pre-configured domains (configured
 under `/dns/zones` - the domain `default` is always
 present and does not have to be configured).  Records
 that refer to a non-existing domain will be dropped
-with a warning. (see [below for nested schema](#nestedatt--services--network--ingress_ip_per_instance--dns_records))
+with a warning, and the domain is left out of the
+names in the certificates issued for the service. (see [below for nested schema](#nestedatt--services--network--ingress_ip_per_instance--dns_records))
 - `inbound_access` (Attributes) inbound access (see [below for nested schema](#nestedatt--services--network--ingress_ip_per_instance--inbound_access))
 - `match_interface_labels` (String) Allocate the ingress address on the interface selected
 by the match expression. If this field is not set, then
@@ -1821,6 +1852,16 @@ name.
 Read-Only:
 
 - `additional_capabilities` (List of String) Grant the container additional capabilities.
+
+A container also has the container engine's default set of
+capabilities, whether or not these are listed and whether or
+not a policy allows them. With Docker that is `CAP_CHOWN`,
+`CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`,
+`CAP_SETGID`, `CAP_SETUID`, `CAP_SETPCAP`,
+`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SYS_CHROOT`,
+`CAP_MKNOD`, `CAP_AUDIT_WRITE` and `CAP_SETFCAP`; Podman's
+default leaves out `CAP_NET_RAW`, `CAP_MKNOD` and
+`CAP_AUDIT_WRITE`.
 - `cloud_init` (Attributes) Linux cloud init data parts. Each separate data part will be
 exposed to the container as environment variables:
 VM_CLOUD_INIT_USER_DATA, VM_CLOUD_INIT_META_DATA,
@@ -1972,14 +2013,19 @@ container.  If this parameter is not configured, the
 file is mounted as its `name`.
 - `name` (String) Mount this file from the volume.
 
-If the volume references a filesystem, this name is the full
-name of the file in the filesystem.
-
 If the volume references a config map, this name is the name
 of an item in the config map.
 
 If the volume references a vault secret, this name is
 the name of an entry in the secret's `dict`.
+
+If the volume references an artifact that is a directory,
+this name is the path of a regular file or a directory in
+it, for example `weights/model.safetensors`.  The path must
+be relative, must not contain `..` components, and must not
+pass through a symbolic link.  An artifact that is a single
+file cannot be mounted with `files`; use `mount-path`
+instead.
 
 
 
@@ -2221,18 +2267,51 @@ The reference must point to one of the following:
   volume is the layer's content, mounted as a file.
 - A bundle artifact, with the artifact type
   `application/vnd.avassa.bundle.v1`. The volume is a
-  directory with one file per layer, named by the layer's
-  `org.opencontainers.image.title` annotation. Layers
-  without a title are ignored.
-- A container image with a single layer. The volume is a
-  directory with the layer's content extracted.
+  directory with one file per layer, at the path given by
+  the layer's `org.opencontainers.image.title` annotation,
+  for example `weights/model.safetensors`. Layers without
+  a title are ignored.
+- A model artifact of the ModelPack specification, with
+  the artifact type
+  `application/vnd.cncf.model.manifest.v1+json`, or of its
+  predecessor, `application/vnd.cnai.model.manifest.v1+json`.
+  The volume is a directory with the model's files.  A
+  layer with a `.raw` media type is a file, at the path
+  given by the layer's `org.cncf.model.filepath` (or
+  `org.cnai.model.filepath`) annotation, or else by its
+  `org.opencontainers.image.title` annotation.  A `.raw`
+  layer with neither annotation is ignored.  A layer with
+  a `.tar`, `.tar+gzip` or `.tar+zstd` media type is a tar
+  archive that is extracted into the directory; it may
+  only contain regular files and directories, and it must
+  not replace a file of another layer.
+- A model in the format of Docker Model Runner, with the
+  config media type
+  `application/vnd.docker.ai.model.config.v0.2+json` or
+  `application/vnd.docker.ai.model.config.v0.1+json`.
+- A container image. The volume is a directory with the
+  image's filesystem: its layers are extracted bottom to
+  top, with the ownership of their tar headers.  Symbolic
+  links are kept as they are, and are resolved in the
+  container that mounts the volume.  Special files are
+  rejected.
 
-In a file or a bundle artifact, the file mode of a file is
-taken from the layer's `io.avassa.file.mode` annotation,
-given as three or four octal digits, for example `0755`.
-Without the annotation the mode is `0444`.  The setuid,
-setgid and sticky bits are ignored.  A layer with a
-`+gzip` or `+zstd` media type suffix is decompressed.
+The volume is always mounted read-only.  A file's mode
+only decides which users can read and execute it.  It is
+`0444` unless the artifact gives one: the layer's
+`io.avassa.file.mode` annotation in a file or a bundle
+artifact, for example `0755`, the `mode` in the
+`org.cncf.model.file.metadata+json` annotation of a file
+layer in a model artifact, or the tar header of a file in
+a tar layer or a container image.  The setuid and setgid
+bits are dropped.
+
+In a file or a bundle artifact, a layer with a `+gzip` or
+`+zstd` media type suffix is decompressed.
+
+A path in a bundle or a model artifact is relative, and
+must not contain `.` or `..` components.  The directories
+on the path are created with mode `0755`.
 
 If the reference points to an image index with several
 manifests, the first manifest that matches the host's

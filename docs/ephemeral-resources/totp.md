@@ -33,7 +33,8 @@ usage.
 - `algorithm` (String) Hash algorithm used to derive the TOTP code.
 - `digits` (Number) Number of digits to enter as passcode.
 - `distribute` (Attributes) Selects how this object is distributed across sites. (see [below for nested schema](#nestedatt--distribute))
-- `from_url` (String, Sensitive) Setup configuration from a TOTP URL.
+- `from_url` (String, Sensitive) Setup configuration from a TOTP URL. The secret in the
+URL can be without the `=` padding and in lower case.
 - `issuer` (String) The issuer parameter is a string value indicating the
 provider or service this account is associated with,
 URL-encoded according to RFC 3986. If the issuer
@@ -49,6 +50,11 @@ The string may not contain colon.
 - `passcode32` (String, Sensitive) Optional pre-shared TOTP secret in base32 encoding.
 When supplied, this value is used in place of a randomly
 generated secret.
+
+The secret can be given as authenticator apps write it:
+with or without the `=` padding, in upper or lower case,
+and in groups with spaces between them. It is stored, and
+shown in the URL, in upper case with its padding.
 - `period` (String) Re-generation period.
 - `skew` (Number) Number of periods before and after that are considered
 valid, ie a skew of 1 allows codes that were valid one

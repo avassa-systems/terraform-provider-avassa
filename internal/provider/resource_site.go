@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -71,12 +72,21 @@ func (r *siteResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	getResult, err := clients.GetSite(ctx, r.client, types.String(plan.Name).ValueString())
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -152,12 +162,12 @@ func (r *siteResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	getResult, err := clients.GetSite(ctx, r.client, string(obj.Name))
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 
@@ -209,6 +219,9 @@ func planToSiteSDK(ctx context.Context, plan *siteCfg) (*model.SiteCfg, diag.Dia
 	if !types.String(plan.Type).IsNull() && !types.String(plan.Type).IsUnknown() {
 		v := model.Sys_site_type(types.String(plan.Type).ValueString())
 		result.Type = &v
+	}
+	if !plan.Area.IsNull() && !plan.Area.IsUnknown() {
+		result.Area = plan.Area.ValueStringPointer()
 	}
 	if plan.Location != nil {
 		sub, subDiags := planToSiteLocationSDK(ctx, plan.Location)
@@ -281,6 +294,11 @@ func planToSiteSDK(ctx context.Context, plan *siteCfg) (*model.SiteCfg, diag.Dia
 	if !plan.IngressAllocationMethod.IsNull() && !plan.IngressAllocationMethod.IsUnknown() {
 		result.IngressAllocationMethod = plan.IngressAllocationMethod.ValueStringPointer()
 	}
+	if plan.Mdns != nil {
+		sub, subDiags := planToSiteMdnsSDK(ctx, plan.Mdns)
+		diags.Append(subDiags...)
+		result.Mdns = sub
+	}
 	if plan.IngressDhcpClientFqdnOption != nil {
 		sub, subDiags := planToSiteIngressDhcpClientFqdnOptionSDK(ctx, plan.IngressDhcpClientFqdnOption)
 		diags.Append(subDiags...)
@@ -326,6 +344,7 @@ func stateFromSiteSDK(ctx context.Context, settings *model.SiteCfg) (siteCfg, di
 	} else {
 		state.Type = sys_site_type(types.StringNull())
 	}
+	state.Area = types.StringPointerValue(settings.Area)
 	if settings.Location != nil {
 		sub, subDiags := stateFromSiteLocationSDK(ctx, settings.Location)
 		diags.Append(subDiags...)
@@ -381,6 +400,11 @@ func stateFromSiteSDK(ctx context.Context, settings *model.SiteCfg) (siteCfg, di
 	}
 	state.SystemResourceProfile = types.StringPointerValue(settings.SystemResourceProfile)
 	state.IngressAllocationMethod = types.StringPointerValue(settings.IngressAllocationMethod)
+	if settings.Mdns != nil {
+		sub, subDiags := stateFromSiteMdnsSDK(ctx, settings.Mdns)
+		diags.Append(subDiags...)
+		state.Mdns = &sub
+	}
 	if settings.IngressDhcpClientFqdnOption != nil {
 		sub, subDiags := stateFromSiteIngressDhcpClientFqdnOptionSDK(ctx, settings.IngressDhcpClientFqdnOption)
 		diags.Append(subDiags...)
@@ -785,6 +809,118 @@ func stateFromSiteClusterSDK(ctx context.Context, settings *model.SiteClusterCfg
 
 	for _, p := range settings.SiteNets {
 		state.SiteNets = append(state.SiteNets, inet_ip_prefix(types.StringValue(string(p))))
+	}
+	return state, diags
+}
+
+func planToSiteMdnsSDK(ctx context.Context, plan *siteMdnsCfg) (*model.SiteMdnsCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SiteMdnsCfg{}
+
+	if plan.Publish != nil {
+		sub, subDiags := planToSiteMdnsPublishSDK(ctx, plan.Publish)
+		diags.Append(subDiags...)
+		result.Publish = sub
+	}
+	if plan.Lookup != nil {
+		sub, subDiags := planToSiteMdnsLookupSDK(ctx, plan.Lookup)
+		diags.Append(subDiags...)
+		result.Lookup = sub
+	}
+	return result, diags
+}
+
+func stateFromSiteMdnsSDK(ctx context.Context, settings *model.SiteMdnsCfg) (siteMdnsCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state siteMdnsCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	if settings.Publish != nil {
+		sub, subDiags := stateFromSiteMdnsPublishSDK(ctx, settings.Publish)
+		diags.Append(subDiags...)
+		state.Publish = &sub
+	}
+	if settings.Lookup != nil {
+		sub, subDiags := stateFromSiteMdnsLookupSDK(ctx, settings.Lookup)
+		diags.Append(subDiags...)
+		state.Lookup = &sub
+	}
+	return state, diags
+}
+
+func planToSiteMdnsPublishSDK(ctx context.Context, plan *siteMdnsPublishCfg) (*model.SiteMdnsPublishCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SiteMdnsPublishCfg{}
+
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() {
+		result.Enabled = plan.Enabled.ValueBoolPointer()
+	}
+	if !plan.Hostname.IsNull() && !plan.Hostname.IsUnknown() {
+		result.Hostname = plan.Hostname.ValueBoolPointer()
+	}
+	if !plan.Apps.IsNull() && !plan.Apps.IsUnknown() {
+		result.Apps = plan.Apps.ValueBoolPointer()
+	}
+	if !plan.IncludeTnt.IsNull() && !plan.IncludeTnt.IsUnknown() {
+		result.IncludeTnt = plan.IncludeTnt.ValueStringPointer()
+	}
+	return result, diags
+}
+
+func stateFromSiteMdnsPublishSDK(ctx context.Context, settings *model.SiteMdnsPublishCfg) (siteMdnsPublishCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state siteMdnsPublishCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	state.Enabled = types.BoolPointerValue(settings.Enabled)
+	state.Hostname = types.BoolPointerValue(settings.Hostname)
+	state.Apps = types.BoolPointerValue(settings.Apps)
+	state.IncludeTnt = types.StringPointerValue(settings.IncludeTnt)
+	return state, diags
+}
+
+func planToSiteMdnsLookupSDK(ctx context.Context, plan *siteMdnsLookupCfg) (*model.SiteMdnsLookupCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.SiteMdnsLookupCfg{}
+
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() {
+		result.Enabled = plan.Enabled.ValueBoolPointer()
+	}
+	if !types.String(plan.Domain).IsNull() && !types.String(plan.Domain).IsUnknown() {
+		v := model.Inet_domain_name(types.String(plan.Domain).ValueString())
+		result.Domain = &v
+	}
+	return result, diags
+}
+
+func stateFromSiteMdnsLookupSDK(ctx context.Context, settings *model.SiteMdnsLookupCfg) (siteMdnsLookupCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state siteMdnsLookupCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	state.Enabled = types.BoolPointerValue(settings.Enabled)
+	if settings.Domain != nil {
+		state.Domain = inet_domain_name(types.StringValue(string(*settings.Domain)))
+	} else {
+		state.Domain = inet_domain_name(types.StringNull())
 	}
 	return state, diags
 }

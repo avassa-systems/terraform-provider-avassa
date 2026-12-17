@@ -50,7 +50,8 @@ variable "initial_password" {
 ### Required
 
 - `name` (String) The username for this account. Must be an email address and
-unique within the tenant.
+unique within the tenant. A new account's name can not contain
+/, ?, # or %.
 
 ### Optional
 

@@ -179,6 +179,20 @@ force one host to be the single controller.
 - `application_upgrade_windows` (Attributes List) application upgrade windows (see [below for nested schema](#nestedatt--site_defaults--application_upgrade_windows))
 - `ingress_allocation_method` (String) ingress allocation method
 - `ingress_dhcp_client_fqdn_option` (Attributes) ingress dhcp client fqdn option (see [below for nested schema](#nestedatt--site_defaults--ingress_dhcp_client_fqdn_option))
+- `mdns` (Attributes) Multicast DNS (RFC 6762) on the hosts in this site: announcing
+names on the network the hosts are attached to (`publish`), and
+letting applications look up names announced there (`lookup`).
+mDNS runs on each host's interface on the site's cluster network,
+the one holding the address the host uses to reach the other
+hosts in the site.
+
+Set in `site-defaults`, it applies to the sites that configure
+nothing under `mdns` themselves; a site that does gets none of
+it. It does not apply to system-owned sites, where only the
+system tenant can enable mDNS.
+
+mDNS is unauthenticated: anything on that network can claim any
+name. Only enable it on sites where that is acceptable. (see [below for nested schema](#nestedatt--site_defaults--mdns))
 - `os_upgrade_windows` (Attributes List) os upgrade windows (see [below for nested schema](#nestedatt--site_defaults--os_upgrade_windows))
 - `parent_cluster_address` (Attributes) The address an edge site uses to connect to its parent site,
 overriding the parent site's `inter-cluster-address`. Only
@@ -254,6 +268,116 @@ a fully qualified domain name.
 - `legacy_encoding` (Boolean) Use deprecated ASCII encoding when sending DHCP FQDN. This parameter
 is useful when the DHCP server does not implement RFC 4702, but
 implements draft-ietf-dhc-fqdn-option-02.
+
+
+<a id="nestedatt--site_defaults--mdns"></a>
+### Nested Schema for `site_defaults.mdns`
+
+Optional:
+
+- `lookup` (Attributes) Let applications on the site look up names announced over
+mDNS on the network the hosts are attached to, through the
+site's DNS resolver. (see [below for nested schema](#nestedatt--site_defaults--mdns--lookup))
+- `publish` (Attributes) Announce names over mDNS. (see [below for nested schema](#nestedatt--site_defaults--mdns--publish))
+
+<a id="nestedatt--site_defaults--mdns--lookup"></a>
+### Nested Schema for `site_defaults.mdns.lookup`
+
+Optional:
+
+- `domain` (String) The domain applications look names up in: a lookup for
+`printer.DOMAIN` is answered with the address announced as
+`printer.local`. Using the same domain on all sites means
+applications do not need to know which site they run on.
+
+Names in this domain are only ever looked up over mDNS, for
+the applications and for the site itself. Choose a domain
+that nothing the site or its applications use is under: a
+router serving names under `lan`, an image registry or any
+other server would no longer be found by name. A domain
+under one you own, such as `mdns.example.com`, avoids that.
+
+The domain must not be the site's own domain, one of its
+subdomains or one of its parent domains, nor contain the
+address the site reaches its parent site by, nor be
+`internal`. Lookup is not available on a site whose own
+domain is under `local`.
+
+The domain may be `local`, in which case applications look
+up the announced names themselves. Be aware that RFC 6762
+reserves `.local` for mDNS and says a DNS server should not
+answer for it: an application that does mDNS itself, or
+whose resolver library treats `.local` specially, never
+asks, and answers may be cached by applications for up to
+30 seconds after a name has gone away.
+
+With lookup enabled and a domain other than `local`,
+`.local` is never resolved.
+- `enabled` (Boolean) Answer lookups for names in `domain`. Nothing is answered
+unless `domain` is also set.
+
+
+<a id="nestedatt--site_defaults--mdns--publish"></a>
+### Nested Schema for `site_defaults.mdns.publish`
+
+Optional:
+
+- `applications` (Boolean) Also announce the service instances running on the hosts in
+this site. Only instances that have an ingress address
+are announced, since an application network address is not
+reachable from the network mDNS runs on.
+
+A service instance is announced as
+`service-instance-application-tenant.local`, resolving to its
+ingress address, by the host it runs on.
+
+A service running as a single instance - `mode` is
+`replicated` with `replicas` 1 - is additionally announced
+without the instance number, as
+`service-application-tenant.local`. Services with more
+instances than that are not: every instance would claim the
+same name, which in mDNS is a conflict rather than a way of
+reaching any of them.
+
+Whether the tenant is part of these names is decided by
+`include-tenant`.
+
+A name that does not fit in a single DNS label (63 characters)
+is not announced.
+
+These names share the `.local` namespace with every other
+device on the network, and nothing authenticates them.
+- `enabled` (Boolean) Announce names over mDNS. Each host in the site announces
+its cluster hostname, as `cluster-hostname.local`, which the
+system uses itself.
+
+This also turns on the other parameters in this container:
+when it is `false`, nothing at all is announced.
+- `hostname` (Boolean) Announce each host in the site under its own hostname, as
+`hostname.local`, so that it can be reached by that name
+from the network, for example with `ssh`. Only the first
+label of the hostname is used: a host named
+`h01.example.com` is announced as `h01.local`.
+
+Hostnames must be unique on the network for this to work.
+If another device already announces the same name, the host
+gives it up, and a warning is logged.
+- `include_tenant` (String) Whether announced application names carry the tenant, as in
+`service-application-tenant.local` rather than
+`service-application.local`.
+
+The tenant is what keeps two tenants running equally named
+applications on the same site from claiming the same name,
+so leaving it out is only safe on a site where that cannot
+happen.
+
+The parts of a name are joined with `-`, and a service,
+application or tenant name can itself contain `-`, so two
+different combinations can make the same name even with
+the tenant included: application `a-x` of tenant `y` and
+application `a` of tenant `x-y` both announce
+`service-a-x-y.local`.
+
 
 
 <a id="nestedatt--site_defaults--os_upgrade_windows"></a>

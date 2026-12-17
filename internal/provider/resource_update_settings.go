@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/avassa-systems/avassa-go-sdk/model"
 	"github.com/avassa-systems/terraform-provider-avassa/internal/clients"
@@ -71,12 +72,21 @@ func (r *updateSettingsResource) Create(ctx context.Context, req resource.Create
 	}
 
 	getResult, err := clients.GetUpdateSettings(ctx, r.client)
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
+		partialState, err := tftypes.Transform(req.Plan.Raw, func(_ *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+			if !v.IsKnown() {
+				return tftypes.NewValue(v.Type(), nil), nil
+			}
+			return v, nil
+		})
+		if err == nil {
+			resp.State.Raw = partialState
+		}
 		return
 	}
 
@@ -155,12 +165,12 @@ func (r *updateSettingsResource) Update(ctx context.Context, req resource.Update
 	}
 
 	getResult, err := clients.GetUpdateSettings(ctx, r.client)
-	if err != nil {
-		common.AppendAPIError(&resp.Diagnostics, err)
-		return
-	}
-	if getResult.NotFound {
-		resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+	if err != nil || getResult.NotFound {
+		if err != nil {
+			common.AppendAPIError(&resp.Diagnostics, err)
+		} else {
+			resp.Diagnostics.AddError("Object not found", "The object was not found when reading it back after writing it.")
+		}
 		return
 	}
 
@@ -360,6 +370,13 @@ func planToUpdateSettingsImgsSDK(ctx context.Context, plan *updateSettingsImgsCf
 		diags.Append(subDiags...)
 		result.Ui = sub
 	}
+	for i := range plan.Additional {
+		sub, subDiags := planToUpdateSettingsImgsAdditionalSDK(ctx, &plan.Additional[i])
+		diags.Append(subDiags...)
+		if sub != nil {
+			result.Additional = append(result.Additional, *sub)
+		}
+	}
 	return result, diags
 }
 
@@ -385,6 +402,11 @@ func stateFromUpdateSettingsImgsSDK(ctx context.Context, settings *model.UpdateS
 		sub, subDiags := stateFromUpdateSettingsImgsUiSDK(ctx, settings.Ui)
 		diags.Append(subDiags...)
 		state.Ui = &sub
+	}
+	for i := range settings.Additional {
+		sub, subDiags := stateFromUpdateSettingsImgsAdditionalSDK(ctx, &settings.Additional[i])
+		diags.Append(subDiags...)
+		state.Additional = append(state.Additional, sub)
 	}
 	return state, diags
 }
@@ -505,6 +527,56 @@ func stateFromUpdateSettingsImgsUiSDK(ctx context.Context, settings *model.Updat
 	}
 
 	state.UiRepo = types.StringPointerValue(settings.UiRepo)
+	if settings.Tag != nil {
+		state.Tag = rg_tag(types.StringValue(string(*settings.Tag)))
+	} else {
+		state.Tag = rg_tag(types.StringNull())
+	}
+	if settings.Keep != nil {
+		state.Keep = types.Int32Value(int32(*settings.Keep))
+	} else {
+		state.Keep = types.Int32Null()
+	}
+	return state, diags
+}
+
+func planToUpdateSettingsImgsAdditionalSDK(ctx context.Context, plan *updateSettingsImgsAdditionalCfg) (*model.UpdateSettingsImgsAdditionalCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan == nil {
+		return nil, diags
+	}
+	result := &model.UpdateSettingsImgsAdditionalCfg{}
+
+	result.LocalRepo = model.Rg_repository_string(types.String(plan.LocalRepo).ValueString())
+	if !types.String(plan.Repo).IsNull() && !types.String(plan.Repo).IsUnknown() {
+		v := model.Rg_repository_string(types.String(plan.Repo).ValueString())
+		result.Repo = &v
+	}
+	if !types.String(plan.Tag).IsNull() && !types.String(plan.Tag).IsUnknown() {
+		v := model.Rg_tag(types.String(plan.Tag).ValueString())
+		result.Tag = &v
+	}
+	if !plan.Keep.IsNull() && !plan.Keep.IsUnknown() {
+		v := uint8(plan.Keep.ValueInt32())
+		result.Keep = &v
+	}
+	return result, diags
+}
+
+func stateFromUpdateSettingsImgsAdditionalSDK(ctx context.Context, settings *model.UpdateSettingsImgsAdditionalCfg) (updateSettingsImgsAdditionalCfg, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var state updateSettingsImgsAdditionalCfg
+
+	if settings == nil {
+		return state, diags
+	}
+
+	state.LocalRepo = rg_repository_string(types.StringValue(string(settings.LocalRepo)))
+	if settings.Repo != nil {
+		state.Repo = rg_repository_string(types.StringValue(string(*settings.Repo)))
+	} else {
+		state.Repo = rg_repository_string(types.StringNull())
+	}
 	if settings.Tag != nil {
 		state.Tag = rg_tag(types.StringValue(string(*settings.Tag)))
 	} else {

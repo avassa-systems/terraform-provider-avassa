@@ -43,7 +43,10 @@ resource "avassa_ssh_ca" "example" {
 
 ### Required
 
-- `name` (String) Unique name of this SSH CA within the tenant.
+- `name` (String) Unique name of this SSH CA within the tenant. The name is a
+segment of the CA's REST path, so a new CA's name can not
+contain /, ?, #, \, % or a control character, and can not be
+. or ..
 
 ### Optional
 
